@@ -71,6 +71,7 @@ import app.hypertrophy.core.designsystem.theme.PhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
 import app.hypertrophy.core.kinematics.CameraAim
 import app.hypertrophy.core.kinematics.ExerciseKind
+import app.hypertrophy.core.kinematics.ExercisePattern
 import app.hypertrophy.core.kinematics.FormCue
 import app.hypertrophy.core.kinematics.PoseFrame
 import app.hypertrophy.core.kinematics.RepPhase
@@ -250,6 +251,7 @@ fun CoachScreen(
                 selected = state.kind,
                 autoClassify = state.autoClassify,
                 detectedKind = state.detectedKind,
+                detectedPattern = state.detectedPattern,
                 onSelect = onSelectKind,
                 onToggleAutoClassify = onToggleAutoClassify,
             )
@@ -443,6 +445,7 @@ private fun ExerciseKindChips(
     selected: ExerciseKind,
     autoClassify: Boolean,
     detectedKind: ExerciseKind?,
+    detectedPattern: ExercisePattern?,
     onSelect: (ExerciseKind) -> Unit,
     onToggleAutoClassify: () -> Unit,
 ) {
@@ -470,6 +473,7 @@ private fun ExerciseKindChips(
         }
         Chip(
             label = when {
+                autoClassify && detectedPattern != null -> "Auto: ${patternLabel(detectedPattern)}"
                 autoClassify && detectedKind != null -> "Auto: ${kindLabel(detectedKind)}"
                 autoClassify -> "Auto-detect on"
                 else -> "Auto-detect"
@@ -1354,6 +1358,18 @@ private fun RecapStat(label: String, value: String, modifier: Modifier = Modifie
             color = colors.solarGold,
         )
     }
+}
+
+private fun patternLabel(pattern: ExercisePattern): String = when (pattern) {
+    ExercisePattern.BACK_SQUAT -> "Back Squat"
+    ExercisePattern.ROMANIAN_DEADLIFT -> "Romanian Deadlift"
+    ExercisePattern.BENCH_PRESS -> "Bench Press"
+    ExercisePattern.OVERHEAD_PRESS -> "Overhead Press"
+    ExercisePattern.PULL_UP -> "Pull-Up"
+    ExercisePattern.BARBELL_ROW -> "Barbell Row"
+    ExercisePattern.BICEP_CURL -> "Bicep Curl"
+    ExercisePattern.LATERAL_RAISE -> "Lateral Raise"
+    ExercisePattern.UNKNOWN -> "Auto"
 }
 
 private fun kindLabel(kind: ExerciseKind): String = when (kind) {

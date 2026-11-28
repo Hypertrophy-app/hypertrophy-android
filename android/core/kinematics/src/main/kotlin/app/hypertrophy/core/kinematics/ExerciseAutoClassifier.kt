@@ -2,11 +2,25 @@ package app.hypertrophy.core.kinematics
 
 import kotlin.math.abs
 
+/** Specific local movement patterns recognised before the coarse analyzer kind. */
+enum class ExercisePattern(val label: String, val kind: ExerciseKind) {
+    BACK_SQUAT("Back Squat", ExerciseKind.SQUAT),
+    ROMANIAN_DEADLIFT("Romanian Deadlift", ExerciseKind.HINGE),
+    BENCH_PRESS("Bench Press", ExerciseKind.PUSH),
+    OVERHEAD_PRESS("Overhead Press", ExerciseKind.PUSH),
+    PULL_UP("Pull-Up", ExerciseKind.PULL),
+    BARBELL_ROW("Barbell Row", ExerciseKind.PULL),
+    BICEP_CURL("Bicep Curl", ExerciseKind.CURL_RAISE),
+    LATERAL_RAISE("Lateral Raise", ExerciseKind.CURL_RAISE),
+    UNKNOWN("Unknown", ExerciseKind.UNKNOWN),
+}
+
 /** Result of a Quick Workout auto-classification pass. */
 data class ExerciseClassification(
     val kind: ExerciseKind,
     val confidence: Float,
     val reason: String,
+    val pattern: ExercisePattern = ExercisePattern.UNKNOWN,
 )
 
 /**
@@ -15,11 +29,11 @@ data class ExerciseClassification(
  * The classifier keeps the latest [windowSize] frames (60 frames by default,
  * roughly two seconds at 30 fps) and compares the variance of joint
  * velocities. Lower-body dominance separates squats from hinges using average
- * torso inclination. Upper-body dominance uses elbow excursion plus wrist
- * travel to separate pushes, pulls, and isolation curls/raises.
+ * torso inclination. Upper-body dominance uses wrist travel, shoulder rise, and
+ * elbow excursion to separate presses, rows, pull-ups, curls, and raises.
  *
- * Everything runs on-device and statelessly per call, so it can be restarted
- * between sets without leaking history.
+ * The clearer limb is selected from the whole window, so an occluded left arm
+ * or leg does not silently disable recognition. Everything runs on-device.
  */
 class ExerciseAutoClassifier(
     private val windowSize: Int = 60,
@@ -40,26 +54,30 @@ class ExerciseAutoClassifier(
         if (!isReady) return null
         val frames = window.toList()
 
-        val kneeAngles = frames.mapNotNull { kneeAngle(it) }
-        val elbowAngles = frames.mapNotNull { elbowAngle(it) }
+        val legSide = preferredSide(frames, LEFT_LEG, RIGHT_LEG)
+        val armSide = preferredSide(frames, LEFT_ARM, RIGHT_ARM)
+
+        val kneeAngles = frames.mapNotNull { kneeAngle(it, legSide) }
+        val elbowAngles = frames.mapNotNull { elbowAngle(it, armSide) }
         if (kneeAngles.size < 10 || elbowAngles.size < 10) return null
 
         val kneeRange = range(kneeAngles)
         val elbowRange = range(elbowAngles)
-        // Knees and ankles both swing in a squat; ankles catch the shin travel
-        // when the knee itself stays under the hip.
         val kneeVelocityVariance = maxOf(
-            velocityVariance(frames, PoseLandmarks.LEFT_KNEE),
-            velocityVariance(frames, PoseLandmarks.LEFT_ANKLE),
+            velocityVariance(frames, PoseLandmarks.LEFT_KNEE, PoseLandmarks.RIGHT_KNEE, legSide),
+            velocityVariance(frames, PoseLandmarks.LEFT_ANKLE, PoseLandmarks.RIGHT_ANKLE, legSide),
         )
-        // The wrist catches forearm rotation while a fixed wrist catches
-        // elbow-driven pushes, so take the stronger upper-body signal.
         val upperVelocityVariance = maxOf(
-            velocityVariance(frames, PoseLandmarks.LEFT_ELBOW),
-            velocityVariance(frames, PoseLandmarks.LEFT_WRIST),
+            velocityVariance(frames, PoseLandmarks.LEFT_ELBOW, PoseLandmarks.RIGHT_ELBOW, armSide),
+            velocityVariance(frames, PoseLandmarks.LEFT_WRIST, PoseLandmarks.RIGHT_WRIST, armSide),
         )
         if (kneeVelocityVariance + upperVelocityVariance < MIN_MOVEMENT) {
-            return ExerciseClassification(ExerciseKind.UNKNOWN, 0f, "Not enough movement")
+            return ExerciseClassification(
+                kind = ExerciseKind.UNKNOWN,
+                confidence = 0f,
+                reason = "Not enough movement",
+                pattern = ExercisePattern.UNKNOWN,
+            )
         }
 
         val lowerDominant = kneeVelocityVariance > upperVelocityVariance * 1.2f
@@ -67,51 +85,99 @@ class ExerciseAutoClassifier(
 
         if (lowerDominant && kneeRange >= 20f) {
             val lean = averageTorsoLean(frames)
-            val kind = if (lean >= HINGE_LEAN_DEGREES) ExerciseKind.HINGE else ExerciseKind.SQUAT
-            val confidence = confidenceOf(kneeVelocityVariance, upperVelocityVariance)
+            val pattern = if (lean >= HINGE_LEAN_DEGREES) {
+                ExercisePattern.ROMANIAN_DEADLIFT
+            } else {
+                ExercisePattern.BACK_SQUAT
+            }
             return ExerciseClassification(
-                kind = kind,
-                confidence = confidence,
+                kind = pattern.kind,
+                confidence = confidenceOf(kneeVelocityVariance, upperVelocityVariance),
                 reason = "Knee excursion ${kneeRange.toInt()} deg, torso lean ${lean.toInt()} deg",
+                pattern = pattern,
             )
         }
 
-        if (upperDominant && elbowRange >= 25f) {
-            val shoulderYRange = coordinateRange(frames, PoseLandmarks.LEFT_SHOULDER) { it.y }
-            val wristYRange = coordinateRange(frames, PoseLandmarks.LEFT_WRIST) { it.y }
-            val wristXRange = coordinateRange(frames, PoseLandmarks.LEFT_WRIST) { it.x }
+        if (upperDominant && elbowRange >= MIN_UPPER_ELBOW_RANGE) {
+            val shoulderYRange = coordinateRange(
+                frames, PoseLandmarks.LEFT_SHOULDER, PoseLandmarks.RIGHT_SHOULDER, armSide, Landmark::y,
+            )
+            val wristYRange = coordinateRange(
+                frames, PoseLandmarks.LEFT_WRIST, PoseLandmarks.RIGHT_WRIST, armSide, Landmark::y,
+            )
+            val wristXRange = coordinateRange(
+                frames, PoseLandmarks.LEFT_WRIST, PoseLandmarks.RIGHT_WRIST, armSide, Landmark::x,
+            )
+            val minWristY = minCoordinate(
+                frames, PoseLandmarks.LEFT_WRIST, PoseLandmarks.RIGHT_WRIST, armSide, Landmark::y,
+            )
+            val minShoulderY = minCoordinate(
+                frames, PoseLandmarks.LEFT_SHOULDER, PoseLandmarks.RIGHT_SHOULDER, armSide, Landmark::y,
+            )
             val lean = averageTorsoLean(frames)
 
+            val horizontalTravel = wristXRange > wristYRange * 1.3f && wristXRange > 0.08f
             val verticalTravel = wristYRange > wristXRange * 1.4f
-            val kind = when {
-                verticalTravel && shoulderYRange < 0.06f && lean < CURL_LEAN_DEGREES ->
-                    ExerciseKind.CURL_RAISE
+            val overhead = minWristY != null && minShoulderY != null &&
+                shoulderYRange < STABLE_SHOULDER_RANGE &&
+                minWristY < minShoulderY - OVERHEAD_MARGIN
 
-                verticalTravel -> ExerciseKind.PULL
-                else -> ExerciseKind.PUSH
+            val pattern = when {
+                overhead -> ExercisePattern.OVERHEAD_PRESS
+                horizontalTravel && elbowRange < LATERAL_RAISE_MAX_ELBOW_RANGE &&
+                    wristYRange < LATERAL_RAISE_MAX_WRIST_Y_RANGE ->
+                    ExercisePattern.LATERAL_RAISE
+                horizontalTravel -> ExercisePattern.BARBELL_ROW
+                verticalTravel && shoulderYRange < STABLE_SHOULDER_RANGE &&
+                    lean < CURL_LEAN_DEGREES -> ExercisePattern.BICEP_CURL
+                verticalTravel -> ExercisePattern.PULL_UP
+                else -> ExercisePattern.BENCH_PRESS
             }
-            val confidence = confidenceOf(upperVelocityVariance, kneeVelocityVariance)
+
             return ExerciseClassification(
-                kind = kind,
-                confidence = confidence,
-                reason = "Elbow excursion ${elbowRange.toInt()} deg, wrist travel " +
+                kind = pattern.kind,
+                confidence = confidenceOf(upperVelocityVariance, kneeVelocityVariance),
+                reason = "${pattern.label}: elbow ${elbowRange.toInt()} deg, wrist " +
                     "${(wristYRange * 100).toInt()}/${(wristXRange * 100).toInt()}",
+                pattern = pattern,
             )
         }
 
-        return ExerciseClassification(ExerciseKind.UNKNOWN, 0.2f, "Ambiguous movement")
+        return ExerciseClassification(
+            kind = ExerciseKind.UNKNOWN,
+            confidence = 0.2f,
+            reason = "Ambiguous movement",
+            pattern = ExercisePattern.UNKNOWN,
+        )
     }
 
-    private fun kneeAngle(frame: PoseFrame): Float? = PoseMath.angleBetween(
-        frame.landmark(PoseLandmarks.LEFT_HIP),
-        frame.landmark(PoseLandmarks.LEFT_KNEE),
-        frame.landmark(PoseLandmarks.LEFT_ANKLE),
+    private fun preferredSide(
+        frames: List<PoseFrame>,
+        leftIndices: IntArray,
+        rightIndices: IntArray,
+    ): BodySide {
+        val left = frames.sumOf { PoseMath.sideVisibility(it, leftIndices).toDouble() }
+        val right = frames.sumOf { PoseMath.sideVisibility(it, rightIndices).toDouble() }
+        return if (right > left + SIDE_VISIBILITY_MARGIN * frames.size) {
+            BodySide.RIGHT
+        } else {
+            BodySide.LEFT
+        }
+    }
+
+    private fun index(side: BodySide, left: Int, right: Int): Int =
+        if (side == BodySide.LEFT) left else right
+
+    private fun kneeAngle(frame: PoseFrame, side: BodySide): Float? = PoseMath.angleBetween(
+        frame.landmark(index(side, PoseLandmarks.LEFT_HIP, PoseLandmarks.RIGHT_HIP)),
+        frame.landmark(index(side, PoseLandmarks.LEFT_KNEE, PoseLandmarks.RIGHT_KNEE)),
+        frame.landmark(index(side, PoseLandmarks.LEFT_ANKLE, PoseLandmarks.RIGHT_ANKLE)),
     )
 
-    private fun elbowAngle(frame: PoseFrame): Float? = PoseMath.angleBetween(
-        frame.landmark(PoseLandmarks.LEFT_SHOULDER),
-        frame.landmark(PoseLandmarks.LEFT_ELBOW),
-        frame.landmark(PoseLandmarks.LEFT_WRIST),
+    private fun elbowAngle(frame: PoseFrame, side: BodySide): Float? = PoseMath.angleBetween(
+        frame.landmark(index(side, PoseLandmarks.LEFT_SHOULDER, PoseLandmarks.RIGHT_SHOULDER)),
+        frame.landmark(index(side, PoseLandmarks.LEFT_ELBOW, PoseLandmarks.RIGHT_ELBOW)),
+        frame.landmark(index(side, PoseLandmarks.LEFT_WRIST, PoseLandmarks.RIGHT_WRIST)),
     )
 
     private fun averageTorsoLean(frames: List<PoseFrame>): Float {
@@ -131,7 +197,13 @@ class ExerciseAutoClassifier(
      * matter because a constant-speed rotation has near-zero variance in speed
      * magnitude while each axis still accelerates and decelerates.
      */
-    private fun velocityVariance(frames: List<PoseFrame>, index: Int): Float {
+    private fun velocityVariance(
+        frames: List<PoseFrame>,
+        leftIndex: Int,
+        rightIndex: Int,
+        side: BodySide,
+    ): Float {
+        val joint = index(side, leftIndex, rightIndex)
         val vx = ArrayList<Float>(frames.size)
         val vy = ArrayList<Float>(frames.size)
         val vz = ArrayList<Float>(frames.size)
@@ -139,8 +211,8 @@ class ExerciseAutoClassifier(
         for (i in 1 until frames.size) {
             val previous = frames[i - 1]
             val current = frames[i]
-            val a = previous.landmark(index) ?: continue
-            val b = current.landmark(index) ?: continue
+            val a = previous.landmark(joint) ?: continue
+            val b = current.landmark(joint) ?: continue
             if (!PoseMath.isVisible(a) || !PoseMath.isVisible(b)) continue
             val dt = (current.timestampMillis - previous.timestampMillis).coerceAtLeast(1L)
             val seconds = dt / 1000f
@@ -155,22 +227,42 @@ class ExerciseAutoClassifier(
 
     private fun variance(values: List<Float>): Float {
         val mean = values.average().toFloat()
-        return values.sumOf { v ->
-            val delta = (v - mean).toDouble()
+        return values.sumOf { value ->
+            val delta = (value - mean).toDouble()
             delta * delta
         }.div(values.size).toFloat()
     }
 
     private fun coordinateRange(
         frames: List<PoseFrame>,
-        index: Int,
+        leftIndex: Int,
+        rightIndex: Int,
+        side: BodySide,
         selector: (Landmark) -> Float,
     ): Float {
-        val values = frames.mapNotNull { pose ->
-            pose.landmark(index)?.takeIf { PoseMath.isVisible(it) }?.let(selector)
-        }
+        val values = visibleValues(frames, leftIndex, rightIndex, side, selector)
         if (values.isEmpty()) return 0f
-        return (values.maxOrNull()!! - values.minOrNull()!!).let(::abs)
+        return abs(values.maxOrNull()!! - values.minOrNull()!!)
+    }
+
+    private fun minCoordinate(
+        frames: List<PoseFrame>,
+        leftIndex: Int,
+        rightIndex: Int,
+        side: BodySide,
+        selector: (Landmark) -> Float,
+    ): Float? = visibleValues(frames, leftIndex, rightIndex, side, selector).minOrNull()
+
+    private fun visibleValues(
+        frames: List<PoseFrame>,
+        leftIndex: Int,
+        rightIndex: Int,
+        side: BodySide,
+        selector: (Landmark) -> Float,
+    ): List<Float> = frames.mapNotNull { frame ->
+        frame.landmark(index(side, leftIndex, rightIndex))
+            ?.takeIf { PoseMath.isVisible(it) }
+            ?.let(selector)
     }
 
     private fun range(values: List<Float>): Float =
@@ -186,5 +278,32 @@ class ExerciseAutoClassifier(
         const val MIN_MOVEMENT = 0.0005f
         const val HINGE_LEAN_DEGREES = 40f
         const val CURL_LEAN_DEGREES = 30f
+        const val MIN_UPPER_ELBOW_RANGE = 25f
+        const val LATERAL_RAISE_MAX_ELBOW_RANGE = 110f
+        const val LATERAL_RAISE_MAX_WRIST_Y_RANGE = 0.01f
+        const val STABLE_SHOULDER_RANGE = 0.06f
+        const val OVERHEAD_MARGIN = 0.04f
+        const val SIDE_VISIBILITY_MARGIN = 0.08f
+
+        val LEFT_LEG = intArrayOf(
+            PoseLandmarks.LEFT_HIP,
+            PoseLandmarks.LEFT_KNEE,
+            PoseLandmarks.LEFT_ANKLE,
+        )
+        val RIGHT_LEG = intArrayOf(
+            PoseLandmarks.RIGHT_HIP,
+            PoseLandmarks.RIGHT_KNEE,
+            PoseLandmarks.RIGHT_ANKLE,
+        )
+        val LEFT_ARM = intArrayOf(
+            PoseLandmarks.LEFT_SHOULDER,
+            PoseLandmarks.LEFT_ELBOW,
+            PoseLandmarks.LEFT_WRIST,
+        )
+        val RIGHT_ARM = intArrayOf(
+            PoseLandmarks.RIGHT_SHOULDER,
+            PoseLandmarks.RIGHT_ELBOW,
+            PoseLandmarks.RIGHT_WRIST,
+        )
     }
 }

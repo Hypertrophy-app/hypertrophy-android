@@ -234,3 +234,7 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
 - 2026-11-28: form correction expanded to 11 exercise-aware rules across squat, hinge, push, pull,
   curl/raise, with phase gating, priority selection, per-fault throttling, and bounded cue history.
   Kinematics unit tests pass.
+- 2026-11-28: exercise recognition expanded from 5 coarse patterns to 8 named local patterns with
+  side-aware features, confidence stability, continuous reclassification, and explicit unknown
+  handling. Auto-detect no longer stops after the first rep, and incomplete frames can no longer
+  auto-complete a set. Full Android unit tests pass.

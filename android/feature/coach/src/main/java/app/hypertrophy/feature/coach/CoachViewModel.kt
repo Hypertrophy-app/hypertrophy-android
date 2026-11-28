@@ -15,13 +15,13 @@ import app.hypertrophy.core.kinematics.AutoSetRestDetector
 import app.hypertrophy.core.kinematics.BiomechanicalAnalyzer
 import app.hypertrophy.core.kinematics.CameraAim
 import app.hypertrophy.core.kinematics.CameraPositionAssistant
-import app.hypertrophy.core.kinematics.ExerciseAutoClassifier
 import app.hypertrophy.core.kinematics.ExerciseKind
+import app.hypertrophy.core.kinematics.ExercisePattern
+import app.hypertrophy.core.kinematics.ExerciseRecognitionSession
 import app.hypertrophy.core.kinematics.ExerciseStateMachine
 import app.hypertrophy.core.kinematics.FormCue
 import app.hypertrophy.core.kinematics.FormFaultDetector
 import app.hypertrophy.core.kinematics.PoseFrame
-import app.hypertrophy.core.kinematics.PoseLandmarks
 import app.hypertrophy.core.kinematics.RepPhase
 import app.hypertrophy.core.kinematics.SquatAnalyzer
 import app.hypertrophy.core.kinematics.TempoSnapshot
@@ -89,6 +89,7 @@ data class CoachUiState(
     val music: MusicState = MusicState(),
     val autoClassify: Boolean = false,
     val detectedKind: ExerciseKind? = null,
+    val detectedPattern: ExercisePattern? = null,
     val recap: SessionRecap? = null,
 )
 
@@ -120,7 +121,7 @@ class CoachViewModel @Inject constructor(
     private var faultDetector = FormFaultDetector()
     private var restDetector = AutoSetRestDetector()
     private val cameraAssistant = CameraPositionAssistant()
-    private val autoClassifier = ExerciseAutoClassifier()
+    private val recognition = ExerciseRecognitionSession()
 
     private var formCue: FormCue? = null
     private var cueClearJob: Job? = null
@@ -196,24 +197,26 @@ class CoachViewModel @Inject constructor(
                 sessionStartedAtMs = System.currentTimeMillis()
             }
 
-            if (frame.landmarks.size < PoseLandmarks.COUNT) {
-                maybeAutoSet(frame)
-                return
-            }
+            // An incomplete pose can never finish a set or advance a rep.
+            if (!frame.isComplete) return
 
             val aim = cameraAssistant.update(frame)
 
-            if (current.autoClassify && stateMachine.completedReps == 0) {
-                autoClassifier.addFrame(frame)
-                val classification = autoClassifier.classify()
-                if (classification != null &&
-                    classification.kind != ExerciseKind.UNKNOWN &&
-                    classification.confidence >= 0.6f
-                ) {
-                    if (classification.kind != analyzer.kind) {
-                        applyDetectedKind(classification.kind)
+            if (current.autoClassify) {
+                val recognized = recognition.addFrame(frame)
+                if (recognized != null) {
+                    val safeToSwitch = stateMachine.completedReps == 0 ||
+                        stateMachine.phase == RepPhase.TOP_READY ||
+                        stateMachine.phase == RepPhase.REP_COMPLETE
+                    if (recognized.kind != analyzer.kind && safeToSwitch) {
+                        applyDetectedKind(recognized.kind, recognized.pattern)
                     } else {
-                        _state.update { it.copy(detectedKind = classification.kind) }
+                        _state.update {
+                            it.copy(
+                                detectedKind = recognized.kind,
+                                detectedPattern = recognized.pattern,
+                            )
+                        }
                     }
                 }
             }
@@ -289,9 +292,13 @@ class CoachViewModel @Inject constructor(
 
     fun toggleAutoClassify() {
         synchronized(lock) {
-            autoClassifier.reset()
+            recognition.reset()
             _state.update {
-                it.copy(autoClassify = !it.autoClassify, detectedKind = null)
+                it.copy(
+                    autoClassify = !it.autoClassify,
+                    detectedKind = null,
+                    detectedPattern = null,
+                )
             }
         }
     }
@@ -564,7 +571,7 @@ class CoachViewModel @Inject constructor(
         faultDetector = FormFaultDetector()
         restDetector = AutoSetRestDetector()
         cameraAssistant.reset()
-        autoClassifier.reset()
+        recognition.reset()
         repTempos.clear()
         setRomSum = 0f
         setRomCount = 0
@@ -593,6 +600,7 @@ class CoachViewModel @Inject constructor(
                 targetAngle = analyzer.bottomAngle,
                 formCue = null,
                 detectedKind = null,
+                detectedPattern = null,
             )
         }
         if (announce) {
@@ -600,13 +608,17 @@ class CoachViewModel @Inject constructor(
         }
     }
 
-    private fun applyAnalyzerKind(kind: ExerciseKind, detected: Boolean = false) {
+    private fun applyAnalyzerKind(
+        kind: ExerciseKind,
+        detected: Boolean = false,
+        pattern: ExercisePattern? = null,
+    ) {
         analyzer = analyzerFor(kind)
         stateMachine = ExerciseStateMachine(analyzer)
         faultDetector = FormFaultDetector()
         restDetector = AutoSetRestDetector()
         cameraAssistant.reset()
-        autoClassifier.reset()
+        recognition.reset()
         repTempos.clear()
         setRomSum = 0f
         setRomCount = 0
@@ -621,24 +633,34 @@ class CoachViewModel @Inject constructor(
                 targetAngle = analyzer.bottomAngle,
                 formCue = null,
                 detectedKind = if (detected) kind else null,
+                detectedPattern = if (detected) pattern else null,
             )
         }
     }
 
-    private fun applyDetectedKind(kind: ExerciseKind) {
+    private fun applyDetectedKind(kind: ExerciseKind, pattern: ExercisePattern) {
         if (scheduledWorkoutId != null) {
-            applyAnalyzerKind(kind, detected = true)
+            applyAnalyzerKind(kind, detected = true, pattern = pattern)
         } else {
-            switchQuickKind(kind, detected = true)
+            switchQuickKind(kind, detected = true, pattern = pattern)
         }
     }
 
-    private fun switchQuickKind(kind: ExerciseKind, detected: Boolean = false) {
+    private fun switchQuickKind(
+        kind: ExerciseKind,
+        detected: Boolean = false,
+        pattern: ExercisePattern? = null,
+    ) {
         plan = listOf(quickExercise(kind))
         currentIndex = 0
         applyActiveExercise(0)
         if (detected) {
-            _state.update { it.copy(detectedKind = kind) }
+            _state.update {
+                it.copy(
+                    detectedKind = kind,
+                    detectedPattern = pattern,
+                )
+            }
         }
     }
 
