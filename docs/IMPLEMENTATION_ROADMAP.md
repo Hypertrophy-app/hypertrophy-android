@@ -231,3 +231,6 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
 - 2026-11-28: kinematics foundation hardened. Analyzers now select the clearer limb with a
   visibility margin, `UNKNOWN` maps to a safe no-angle analyzer instead of a squat fallback, and the
   rep state machine applies EMA smoothing that resets on confidence loss. Kinematics unit tests pass.
+- 2026-11-28: form correction expanded to 11 exercise-aware rules across squat, hinge, push, pull,
+  curl/raise, with phase gating, priority selection, per-fault throttling, and bounded cue history.
+  Kinematics unit tests pass.

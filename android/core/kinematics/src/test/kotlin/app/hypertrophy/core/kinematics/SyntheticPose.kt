@@ -22,6 +22,7 @@ object SyntheticPose {
         ankleSpread: Float = 0f,
         shoulderDrop: Float = 0f,
         shoulderLift: Float = 0f,
+        heelRise: Float = 0.03f,
         leftElbowOverride: Pair<Float, Float>? = null,
         leftWristOverride: Pair<Float, Float>? = null,
         visibility: Float = VISIBILITY,
@@ -83,8 +84,8 @@ object SyntheticPose {
         val rightAnkleX = rightKneeX + ankleSpread
         put(PoseLandmarks.LEFT_ANKLE, leftAnkleX, 0.68f + ankleDY, ankleDZ)
         put(PoseLandmarks.RIGHT_ANKLE, rightAnkleX, 0.68f + ankleDY, ankleDZ)
-        put(PoseLandmarks.LEFT_HEEL, leftAnkleX, 0.68f + ankleDY + 0.03f, ankleDZ)
-        put(PoseLandmarks.RIGHT_HEEL, rightAnkleX, 0.68f + ankleDY + 0.03f, ankleDZ)
+        put(PoseLandmarks.LEFT_HEEL, leftAnkleX, 0.68f + ankleDY + heelRise, ankleDZ)
+        put(PoseLandmarks.RIGHT_HEEL, rightAnkleX, 0.68f + ankleDY + heelRise, ankleDZ)
         put(PoseLandmarks.LEFT_FOOT_INDEX, leftAnkleX, 0.68f + ankleDY + 0.05f, ankleDZ)
         put(PoseLandmarks.RIGHT_FOOT_INDEX, rightAnkleX, 0.68f + ankleDY + 0.05f, ankleDZ)
 
