@@ -128,7 +128,7 @@ Each phase ends only when the relevant spec items are complete and the verificat
 section 6 exit with code 0. Do not start the next phase early.
 
 1. Phase 0, UI and UX, complete.
-2. Phase 1, AI Fitness Coach, including real exercise recognition expansion.
+2. Phase 1, AI Fitness Coach, current phase.
 3. Phase 2, Workout Planner and Management.
 4. Phase 3, Progress Tracking and Analytics.
 5. Phase 4, Challenges and Gamification.
@@ -161,6 +161,29 @@ Files in scope include `android/app/.../home/HomeScreen.kt`, `navigation/Hypertr
 `navigation/MainScaffold.kt`, `auth/AuthGateScreen.kt`, `app/src/main/res/values/strings.xml`,
 `core/designsystem/.../theme/*`, `core/designsystem/.../component/*`, and the screens that
 participate in shared transitions.
+
+## 4.1 Phase 1 acceptance criteria
+
+All AI Fitness Coach requirements must be genuinely usable and 100% local:
+
+1. Detection: 33-landmark MediaPipe LIVE_STREAM detection, GPU with CPU fallback, immediate
+   `ImageProxy.close()`, and explicit complete-frame gating before any kinematics decision.
+2. Rep counting: deterministic state machine with side-aware landmark selection, visibility gating,
+   smoothing, shallow-rep handling, and no `UNKNOWN` fallback that can count the wrong exercise.
+3. Form correction: exercise-aware rule sets with multiple faults, severity, phase gating, cue
+   prioritisation, and cue history; not a single fixed set of four global rules.
+4. Exercise recognition: expanded local movement-pattern classifier with confidence, continuity
+   during a session, explicit unsupported/unknown handling, and side-aware features.
+5. Range of motion and tempo: side-aware, smoothed, user/plan target aware, with tabular live
+   counters and tests for calibration and edge cases.
+6. Set and rest detection: incomplete or lost poses can never auto-complete a set; neutral rest
+   holds, manual completion, and plan-driven rest timers remain available.
+7. Camera position assistant: actionable lock state with framing, visibility, distance, and angle
+   guidance, and clear behaviour when lock is lost.
+8. Workout recap: on-device rule-based coaching insights using per-exercise detail and previous
+   session history, with no network or paid model. History identity must not collide by title.
+9. Privacy: no camera frames, landmarks, or raw pose streams are stored or transmitted; only
+   compact session summaries may leave the device through the existing Room outbox.
 
 ## 5. Non-negotiable invariants
 
@@ -203,3 +226,5 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
   `npx tsc --noEmit` and `npx wrangler deploy --dry-run` exited 0 from `backend`.
 - 2026-11-28: final UI acceptance re-audit found no remaining violations. Phase 0 UI is complete;
   next sequential phase is Phase 1 AI Fitness Coach.
+- 2026-11-28: Phase 1 AI Fitness Coach started. Detailed gap audit completed and Phase 1
+  acceptance criteria recorded above.
