@@ -10,9 +10,32 @@ import kotlin.math.sqrt
  */
 object PoseMath {
     const val MIN_VISIBILITY = 0.65f
+    private const val SIDE_VISIBILITY_MARGIN = 0.08f
 
     fun isVisible(landmark: Landmark?, threshold: Float = MIN_VISIBILITY): Boolean =
         landmark != null && landmark.visibility > threshold
+
+    /** Weakest required landmark on one side; drives side selection. */
+    fun sideVisibility(frame: PoseFrame, indices: IntArray): Float =
+        indices.minOf { index -> frame.landmark(index)?.visibility ?: 0f }
+
+    /**
+     * Prefer the side whose joints are most confidently visible. Near ties
+     * keep left, which matches the conventional camera-facing measurement side
+     * and avoids flicker caused by noisy visibility values.
+     */
+    fun preferredSide(frame: PoseFrame, left: IntArray, right: IntArray): BodySide =
+        if (sideVisibility(frame, right) > sideVisibility(frame, left) + SIDE_VISIBILITY_MARGIN) {
+            BodySide.RIGHT
+        } else {
+            BodySide.LEFT
+        }
+
+    fun preferredSideIndices(frame: PoseFrame, left: IntArray, right: IntArray): IntArray =
+        when (preferredSide(frame, left, right)) {
+            BodySide.LEFT -> left
+            BodySide.RIGHT -> right
+        }
 
     fun angleBetween(a: Landmark?, b: Landmark?, c: Landmark?): Float? {
         val pa = a ?: return null

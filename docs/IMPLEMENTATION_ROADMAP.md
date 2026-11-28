@@ -228,3 +228,6 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
   next sequential phase is Phase 1 AI Fitness Coach.
 - 2026-11-28: Phase 1 AI Fitness Coach started. Detailed gap audit completed and Phase 1
   acceptance criteria recorded above.
+- 2026-11-28: kinematics foundation hardened. Analyzers now select the clearer limb with a
+  visibility margin, `UNKNOWN` maps to a safe no-angle analyzer instead of a squat fallback, and the
+  rep state machine applies EMA smoothing that resets on confidence loss. Kinematics unit tests pass.

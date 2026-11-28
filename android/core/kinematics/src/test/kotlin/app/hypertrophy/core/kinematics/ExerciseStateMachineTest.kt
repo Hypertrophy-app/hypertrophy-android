@@ -10,7 +10,7 @@ import org.junit.Test
 class ExerciseStateMachineTest {
     @Test
     fun fullDepthRepWalksEveryPhase() {
-        val machine = ExerciseStateMachine(SquatAnalyzer)
+        val machine = ExerciseStateMachine(SquatAnalyzer, smoothingAlpha = 1f)
         val angles = listOf(170f, 150f, 120f, 90f, 90f, 120f, 150f, 170f)
         val phases = mutableListOf<RepPhase>()
         var completed: RepRecord? = null
@@ -43,7 +43,7 @@ class ExerciseStateMachineTest {
 
     @Test
     fun secondRepContinuesCounting() {
-        val machine = ExerciseStateMachine(SquatAnalyzer)
+        val machine = ExerciseStateMachine(SquatAnalyzer, smoothingAlpha = 1f)
         val cycle = listOf(170f, 150f, 120f, 90f, 120f, 170f)
 
         repeat(2) { rep ->
@@ -59,7 +59,7 @@ class ExerciseStateMachineTest {
 
     @Test
     fun shallowRepIsRecordedButNotCounted() {
-        val machine = ExerciseStateMachine(SquatAnalyzer)
+        val machine = ExerciseStateMachine(SquatAnalyzer, smoothingAlpha = 1f)
         var completed: RepRecord? = null
 
         listOf(170f, 150f, 130f, 118f, 130f, 150f, 170f).forEachIndexed { index, angle ->
@@ -76,7 +76,7 @@ class ExerciseStateMachineTest {
 
     @Test
     fun tempoTrackerMeasuresEccentricPauseConcentric() {
-        val machine = ExerciseStateMachine(SquatAnalyzer)
+        val machine = ExerciseStateMachine(SquatAnalyzer, smoothingAlpha = 1f)
         val frames = listOf(
             170f to 0L,
             150f to 500L,
@@ -101,7 +101,7 @@ class ExerciseStateMachineTest {
 
     @Test
     fun lostVisibilityHoldsPhaseWithoutInventingReps() {
-        val machine = ExerciseStateMachine(SquatAnalyzer)
+        val machine = ExerciseStateMachine(SquatAnalyzer, smoothingAlpha = 1f)
         machine.process(frame(170f, 0L))
         val eccentric = machine.process(frame(150f, 100L))
 
@@ -109,7 +109,7 @@ class ExerciseStateMachineTest {
             SyntheticPose.frame(
                 timestampMillis = 200L,
                 kneeAngleDegrees = 90f,
-                hidden = setOf(PoseLandmarks.LEFT_KNEE),
+                hidden = setOf(PoseLandmarks.LEFT_KNEE, PoseLandmarks.RIGHT_KNEE),
             ),
         )
 
@@ -125,7 +125,7 @@ class ExerciseStateMachineTest {
 
     @Test
     fun resetClearsRepsAndPhase() {
-        val machine = ExerciseStateMachine(SquatAnalyzer)
+        val machine = ExerciseStateMachine(SquatAnalyzer, smoothingAlpha = 1f)
         listOf(170f, 150f, 90f, 120f, 170f).forEachIndexed { index, angle ->
             machine.process(frame(angle, index * 100L))
         }
@@ -135,6 +135,53 @@ class ExerciseStateMachineTest {
         assertEquals(0, machine.completedReps)
         assertEquals(RepPhase.TOP_READY, machine.phase)
         assertNull(machine.lastRep)
+    }
+
+    @Test
+    fun sideAwareAnalyzerUsesTheClearerLimb() {
+        val hiddenLeft = SyntheticPose.frame(
+            kneeAngleDegrees = 90f,
+            hidden = setOf(PoseLandmarks.LEFT_KNEE),
+        )
+
+        assertNull(SquatAnalyzer.angleForSide(hiddenLeft, BodySide.LEFT))
+        assertEquals(90f, SquatAnalyzer.primaryAngle(hiddenLeft)!!, 0.01f)
+    }
+
+    @Test
+    fun unknownAnalyzerNeverCountsARep() {
+        assertTrue(analyzerFor(ExerciseKind.UNKNOWN) is UnknownAnalyzer)
+        val machine = ExerciseStateMachine(analyzerFor(ExerciseKind.UNKNOWN))
+
+        listOf(170f, 150f, 90f, 120f, 170f).forEachIndexed { index, angle ->
+            val update = machine.process(frame(angle, index * 100L))
+            assertNull(update.angle)
+            assertFalse(update.repCompleted)
+        }
+
+        assertEquals(0, machine.completedReps)
+    }
+
+    @Test
+    fun smoothingDampensJitterAndClearsAfterVisibilityLoss() {
+        val machine = ExerciseStateMachine(SquatAnalyzer)
+
+        val first = machine.process(frame(170f, 0L))
+        val second = machine.process(frame(90f, 100L))
+        assertEquals(170f, first.angle!!, 0.01f)
+        assertEquals(134f, second.angle!!, 0.01f)
+
+        val lost = machine.process(
+            SyntheticPose.frame(
+                timestampMillis = 200L,
+                kneeAngleDegrees = 90f,
+                hidden = setOf(PoseLandmarks.LEFT_KNEE, PoseLandmarks.RIGHT_KNEE),
+            ),
+        )
+        assertNull(lost.angle)
+
+        val resumed = machine.process(frame(90f, 300L))
+        assertEquals(90f, resumed.angle!!, 0.01f)
     }
 
     private fun frame(angle: Float, timestamp: Long): PoseFrame =

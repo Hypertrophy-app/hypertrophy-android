@@ -102,6 +102,41 @@ class PoseMathTest {
     }
 
     @Test
+    fun preferredSideSwitchesWhenLeftLimbIsOccluded() {
+        val frame = SyntheticPose.frame(hidden = setOf(PoseLandmarks.LEFT_KNEE))
+        val left = intArrayOf(
+            PoseLandmarks.LEFT_HIP,
+            PoseLandmarks.LEFT_KNEE,
+            PoseLandmarks.LEFT_ANKLE,
+        )
+        val right = intArrayOf(
+            PoseLandmarks.RIGHT_HIP,
+            PoseLandmarks.RIGHT_KNEE,
+            PoseLandmarks.RIGHT_ANKLE,
+        )
+
+        assertEquals(BodySide.RIGHT, PoseMath.preferredSide(frame, left, right))
+        assertEquals(right, PoseMath.preferredSideIndices(frame, left, right))
+    }
+
+    @Test
+    fun preferredSideKeepsLeftOnNearTies() {
+        val frame = SyntheticPose.frame()
+        val left = intArrayOf(
+            PoseLandmarks.LEFT_HIP,
+            PoseLandmarks.LEFT_KNEE,
+            PoseLandmarks.LEFT_ANKLE,
+        )
+        val right = intArrayOf(
+            PoseLandmarks.RIGHT_HIP,
+            PoseLandmarks.RIGHT_KNEE,
+            PoseLandmarks.RIGHT_ANKLE,
+        )
+
+        assertEquals(BodySide.LEFT, PoseMath.preferredSide(frame, left, right))
+    }
+
+    @Test
     fun framingAcceptsFullBodyPose() {
         val frame = SyntheticPose.frame()
 

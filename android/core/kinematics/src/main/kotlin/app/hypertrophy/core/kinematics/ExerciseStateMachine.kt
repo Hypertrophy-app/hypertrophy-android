@@ -44,7 +44,13 @@ class ExerciseStateMachine(
     private val topZoneDelta: Float = 15f,
     private val turnaroundDelta: Float = 10f,
     private val bottomExitDelta: Float = 10f,
+    private val smoothingAlpha: Float = 0.45f,
 ) {
+    init {
+        require(smoothingAlpha in 0f..1f) { "smoothingAlpha must be between 0 and 1" }
+    }
+
+    private var smoothedAngle: Float? = null
     var phase: RepPhase = RepPhase.TOP_READY
         private set
 
@@ -71,7 +77,21 @@ class ExerciseStateMachine(
         get() = minAngleThisRep?.let { it <= targetDepthAngle } ?: false
 
     fun process(frame: PoseFrame): RepUpdate {
-        val angle = analyzer.primaryAngle(frame)
+        val rawAngle = analyzer.primaryAngle(frame)
+        val angle = if (rawAngle == null) {
+            // Never carry a stale angle across a confidence gap.
+            smoothedAngle = null
+            null
+        } else {
+            val previous = smoothedAngle
+            val next = if (previous == null) {
+                rawAngle
+            } else {
+                previous + smoothingAlpha * (rawAngle - previous)
+            }
+            smoothedAngle = next
+            next
+        }
         val timestamp = frame.timestampMillis
 
         // Confidence gating: hold the current phase rather than inventing a rep.
@@ -146,6 +166,7 @@ class ExerciseStateMachine(
         lastRep = null
         minAngleThisRep = null
         shallowRep = false
+        smoothedAngle = null
         tempo.reset()
     }
 
