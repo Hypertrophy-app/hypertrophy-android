@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import app.hypertrophy.core.data.plan.TempoTarget
 import app.hypertrophy.core.data.squad.SquadLiveBus
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
@@ -125,6 +126,8 @@ fun CoachRoute(
         onToggleAutoClassify = viewModel::toggleAutoClassify,
         onAdjustWeight = viewModel::adjustWeight,
         onAdjustTargetReps = viewModel::adjustTargetReps,
+        onAdjustTargetRomPercent = viewModel::adjustTargetRomPercent,
+        onAdjustTempoTarget = viewModel::adjustTempoTarget,
         onLogSet = viewModel::logSetManually,
         onEndSession = viewModel::endSession,
         onAddRestTime = { viewModel.addRestTime(15) },
@@ -166,6 +169,8 @@ fun CoachScreen(
     onToggleAutoClassify: () -> Unit,
     onAdjustWeight: (Double) -> Unit,
     onAdjustTargetReps: (Int) -> Unit,
+    onAdjustTargetRomPercent: (Int) -> Unit,
+    onAdjustTempoTarget: (Int) -> Unit,
     onLogSet: () -> Unit,
     onEndSession: () -> Unit,
     onAddRestTime: () -> Unit,
@@ -283,6 +288,8 @@ fun CoachScreen(
                 onToggleExpanded = { hudExpanded = !hudExpanded },
                 onAdjustWeight = onAdjustWeight,
                 onAdjustTargetReps = onAdjustTargetReps,
+                onAdjustTargetRomPercent = onAdjustTargetRomPercent,
+                onAdjustTempoTarget = onAdjustTempoTarget,
                 onLogSet = onLogSet,
                 onEndSession = onEndSession,
                 onToggleMusic = onToggleMusic,
@@ -602,6 +609,8 @@ private fun CoachHud(
     onToggleExpanded: () -> Unit,
     onAdjustWeight: (Double) -> Unit,
     onAdjustTargetReps: (Int) -> Unit,
+    onAdjustTargetRomPercent: (Int) -> Unit,
+    onAdjustTempoTarget: (Int) -> Unit,
     onLogSet: () -> Unit,
     onEndSession: () -> Unit,
     onToggleMusic: () -> Unit,
@@ -646,12 +655,17 @@ private fun CoachHud(
             Column(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             ) {
-                TempoBars(phase = state.phase, tempoLabel = state.tempoLabel)
+                TempoBars(
+                    phase = state.phase,
+                    tempoLabel = state.tempoLabel,
+                    target = state.tempoTarget,
+                )
                 Spacer(modifier = Modifier.height(14.dp))
                 DepthGauge(
                     romPercent = state.romPercent,
                     angle = state.angle,
                     targetAngle = state.targetAngle,
+                    targetRomPercent = state.targetRomPercent,
                 )
                 Spacer(modifier = Modifier.height(14.dp))
 
@@ -687,6 +701,18 @@ private fun CoachHud(
                             value = "${state.targetReps} reps",
                             onDecrease = { onAdjustTargetReps(-1) },
                             onIncrease = { onAdjustTargetReps(1) },
+                        )
+                        CompactStepper(
+                            label = "DEPTH TARGET",
+                            value = "${state.targetRomPercent.roundToInt()}%",
+                            onDecrease = { onAdjustTargetRomPercent(-1) },
+                            onIncrease = { onAdjustTargetRomPercent(1) },
+                        )
+                        CompactStepper(
+                            label = "TEMPO",
+                            value = state.tempoTarget.label,
+                            onDecrease = { onAdjustTempoTarget(-1) },
+                            onIncrease = { onAdjustTempoTarget(1) },
                         )
                     }
                 }
@@ -833,7 +859,7 @@ private fun TeammateTicker() {
 }
 
 @Composable
-private fun TempoBars(phase: RepPhase, tempoLabel: String) {
+private fun TempoBars(phase: RepPhase, tempoLabel: String, target: TempoTarget) {
     val colors = LocalPhoenixColors.current
     val active = when (phase) {
         RepPhase.ECCENTRIC -> 0
@@ -841,11 +867,14 @@ private fun TempoBars(phase: RepPhase, tempoLabel: String) {
         RepPhase.CONCENTRIC, RepPhase.REP_COMPLETE -> 2
         RepPhase.TOP_READY -> -1
     }
+    val eccentricWeight = target.eccentricSec.coerceAtLeast(1).toFloat()
+    val pauseWeight = target.pauseSec.coerceAtLeast(1).toFloat()
+    val concentricWeight = target.concentricSec.coerceAtLeast(1).toFloat()
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "LIVE TEMPO",
+                text = "TEMPO TARGET ${target.label}",
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.textSecondary,
             )
@@ -863,18 +892,30 @@ private fun TempoBars(phase: RepPhase, tempoLabel: String) {
                 .height(10.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TempoSegment(weight = 3f, active = active == 0, color = colors.crimsonPrimary)
-            TempoSegment(weight = 1.2f, active = active == 1, color = colors.emberOrange)
-            TempoSegment(weight = 1f, active = active == 2, color = colors.solarGold)
+            TempoSegment(
+                weight = eccentricWeight,
+                active = active == 0,
+                color = colors.crimsonPrimary,
+            )
+            TempoSegment(
+                weight = pauseWeight,
+                active = active == 1,
+                color = colors.emberOrange,
+            )
+            TempoSegment(
+                weight = concentricWeight,
+                active = active == 2,
+                color = colors.solarGold,
+            )
         }
         Spacer(modifier = Modifier.height(4.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TempoLabel("ECC", 3f, active == 0, colors)
-            TempoLabel("PAUSE", 1.2f, active == 1, colors)
-            TempoLabel("CON", 1f, active == 2, colors)
+            TempoLabel("ECC ${target.eccentricSec}s", eccentricWeight, active == 0, colors)
+            TempoLabel("PAUSE ${target.pauseSec}s", pauseWeight, active == 1, colors)
+            TempoLabel("CON ${target.concentricSec}s", concentricWeight, active == 2, colors)
         }
     }
 }
@@ -911,7 +952,12 @@ private fun RowScope.TempoLabel(
 }
 
 @Composable
-private fun DepthGauge(romPercent: Float, angle: Float?, targetAngle: Float) {
+private fun DepthGauge(
+    romPercent: Float,
+    angle: Float?,
+    targetAngle: Float,
+    targetRomPercent: Float,
+) {
     val colors = LocalPhoenixColors.current
     val animatedRom by animateFloatAsState(
         targetValue = (romPercent / 100f).coerceIn(0f, 1f),
@@ -934,7 +980,7 @@ private fun DepthGauge(romPercent: Float, angle: Float?, targetAngle: Float) {
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "target ${targetAngle.roundToInt()} deg",
+                text = "target ${targetRomPercent.roundToInt()}% / ${targetAngle.roundToInt()} deg",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.textSecondary,
             )
@@ -1296,6 +1342,24 @@ private fun RecapOverlay(
             style = MaterialTheme.typography.bodyLarge,
             color = colors.textSecondary,
         )
+
+        if (recap.insights.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(18.dp))
+            Text(
+                text = "COACH INSIGHTS",
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.emberOrange,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            recap.insights.forEach { insight ->
+                Text(
+                    text = "- $insight",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary,
+                    modifier = Modifier.padding(vertical = 3.dp),
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(22.dp))
         Text(

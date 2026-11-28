@@ -6,6 +6,23 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/** Tempo prescription in whole seconds, carried by the plan to the coach. */
+@Serializable
+data class TempoTarget(
+    val eccentricSec: Int = 3,
+    val pauseSec: Int = 1,
+    val concentricSec: Int = 1,
+) {
+    val eccentricMs: Long get() = eccentricSec.coerceAtLeast(1) * 1_000L
+    val pauseMs: Long get() = pauseSec.coerceAtLeast(0) * 1_000L
+    val concentricMs: Long get() = concentricSec.coerceAtLeast(1) * 1_000L
+    val label: String get() = "$eccentricSec-$pauseSec-$concentricSec"
+
+    companion object {
+        val DEFAULT = TempoTarget()
+    }
+}
+
 /**
  * One exercise in a reusable workout plan. The same shape is stored in
  * `workout_templates.exercises_json` and `scheduled_workouts.exercises_json`,
@@ -18,6 +35,7 @@ data class PlannedExercise(
     val reps: Int = 8,
     val weightKg: Double = 0.0,
     val restSeconds: Int = 90,
+    val tempo: TempoTarget = TempoTarget(),
 )
 
 /** A decoded workout ready for the coach. */
@@ -40,7 +58,7 @@ object WorkoutPlanCodec {
     }
 
     fun encode(exercises: List<PlannedExercise>): String =
-        json.encodeToString(exercises)
+        json.encodeToString(exercises.map { it.sanitized() })
 
     fun decode(raw: String?): List<PlannedExercise> {
         if (raw.isNullOrBlank()) return emptyList()
@@ -67,6 +85,11 @@ object WorkoutPlanCodec {
         reps = reps.coerceIn(MIN_REPS, MAX_REPS),
         weightKg = weightKg.coerceIn(0.0, MAX_WEIGHT_KG),
         restSeconds = restSeconds.coerceIn(MIN_REST_SECONDS, MAX_REST_SECONDS),
+        tempo = tempo.copy(
+            eccentricSec = tempo.eccentricSec.coerceIn(MIN_TEMPO_SECONDS, MAX_TEMPO_SECONDS),
+            pauseSec = tempo.pauseSec.coerceIn(0, MAX_TEMPO_SECONDS),
+            concentricSec = tempo.concentricSec.coerceIn(MIN_TEMPO_SECONDS, MAX_TEMPO_SECONDS),
+        ),
     )
 
     private const val MIN_SETS = 1
@@ -76,4 +99,6 @@ object WorkoutPlanCodec {
     private const val MAX_WEIGHT_KG = 500.0
     private const val MIN_REST_SECONDS = 15
     private const val MAX_REST_SECONDS = 600
+    private const val MIN_TEMPO_SECONDS = 1
+    private const val MAX_TEMPO_SECONDS = 12
 }

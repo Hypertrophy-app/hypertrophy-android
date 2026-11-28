@@ -57,6 +57,9 @@ class FormFaultDetector(
 
     val cueHistory: List<FormCue> get() = history.toList()
 
+    /** Aggregate fault counts without revealing any raw pose data. */
+    val faultCounts: Map<FormFault, Int> get() = history.groupingBy { it.fault }.eachCount()
+
     private val history = ArrayDeque<FormCue>()
     private val lastCueAtByFault = mutableMapOf<FormFault, Long>()
     private var lastEmittedAtMs: Long? = null

@@ -2,7 +2,10 @@ package app.hypertrophy.core.vision
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.PorterDuff
 import android.os.SystemClock
 import android.util.Log
 import androidx.camera.core.ImageAnalysis
@@ -15,10 +18,162 @@ import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
+import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val TAG = "PoseLandmarkerHelper"
+
+/** Exact pixel geometry for mapping a source bitmap into a rotated buffer. */
+internal data class RotationGeometry(
+    val outputWidth: Int,
+    val outputHeight: Int,
+    val translateX: Float,
+    val translateY: Float,
+    val degrees: Int,
+)
+
+/**
+ * Pure rotation math shared by the camera pipeline and its JVM tests. CameraX
+ * reports quarter turns, so those use exact integers; other angles use the
+ * transformed corner bounds.
+ */
+internal object FrameRotationGeometry {
+    fun normalize(degrees: Int): Int {
+        val normalized = degrees % 360
+        return if (normalized < 0) normalized + 360 else normalized
+    }
+
+    fun calculate(sourceWidth: Int, sourceHeight: Int, degrees: Int): RotationGeometry {
+        val normalized = normalize(degrees)
+        val width = sourceWidth.coerceAtLeast(0)
+        val height = sourceHeight.coerceAtLeast(0)
+        if (width == 0 || height == 0) {
+            return RotationGeometry(width, height, 0f, 0f, normalized)
+        }
+
+        return when (normalized) {
+            0 -> RotationGeometry(width, height, 0f, 0f, normalized)
+            90 -> RotationGeometry(height, width, height.toFloat(), 0f, normalized)
+            180 -> RotationGeometry(width, height, width.toFloat(), height.toFloat(), normalized)
+            270 -> RotationGeometry(height, width, 0f, width.toFloat(), normalized)
+            else -> general(width, height, normalized)
+        }
+    }
+
+    private fun general(width: Int, height: Int, degrees: Int): RotationGeometry {
+        val radians = Math.toRadians(degrees.toDouble())
+        val cosine = cos(radians)
+        val sine = sin(radians)
+        val xs = listOf(
+            0.0,
+            width * cosine,
+            -height * sine,
+            width * cosine - height * sine,
+        )
+        val ys = listOf(
+            0.0,
+            width * sine,
+            height * cosine,
+            width * sine + height * cosine,
+        )
+        val minX = xs.minOrNull() ?: 0.0
+        val maxX = xs.maxOrNull() ?: 0.0
+        val minY = ys.minOrNull() ?: 0.0
+        val maxY = ys.maxOrNull() ?: 0.0
+        return RotationGeometry(
+            outputWidth = ceil(maxX - minX).toInt().coerceAtLeast(1),
+            outputHeight = ceil(maxY - minY).toInt().coerceAtLeast(1),
+            translateX = (-minX).toFloat(),
+            translateY = (-minY).toFloat(),
+            degrees = degrees,
+        )
+    }
+}
+
+private data class RotatorBufferSize(val width: Int, val height: Int)
+
+/**
+ * Bounded pool of ARGB_8888 buffers for upright frame copies.
+ *
+ * MediaPipe copies bitmap pixels into its native graph during `detectAsync`, so
+ * a buffer can be returned as soon as inference has been submitted. MPImage is
+ * deliberately not closed here: its close path recycles the wrapped bitmap,
+ * which would destroy a pooled buffer.
+ */
+internal class BitmapFrameRotator(
+    private val maxIdlePerSize: Int = 2,
+) {
+    private val lock = Any()
+    private val idle = mutableMapOf<RotatorBufferSize, ArrayDeque<Bitmap>>()
+    private val inUse = mutableSetOf<Bitmap>()
+    private var closed = false
+
+    fun rotate(source: Bitmap, degrees: Int): Bitmap = synchronized(lock) {
+        check(!closed) { "Bitmap rotator is closed" }
+        val geometry = FrameRotationGeometry.calculate(
+            sourceWidth = source.width,
+            sourceHeight = source.height,
+            degrees = degrees,
+        )
+        val output = obtain(geometry)
+        val canvas = Canvas(output)
+        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        val matrix = Matrix().apply {
+            postRotate(geometry.degrees.toFloat())
+            postTranslate(geometry.translateX, geometry.translateY)
+        }
+        try {
+            canvas.drawBitmap(source, matrix, null)
+        } catch (error: Throwable) {
+            inUse -= output
+            output.recycle()
+            throw error
+        }
+        output
+    }
+
+    fun release(bitmap: Bitmap): Unit = synchronized(lock) {
+        if (bitmap !in inUse) return@synchronized
+        inUse -= bitmap
+        if (closed || bitmap.isRecycled) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            return@synchronized
+        }
+        val key = RotatorBufferSize(bitmap.width, bitmap.height)
+        val bucket = idle.getOrPut(key) { ArrayDeque() }
+        if (bucket.size < maxIdlePerSize) {
+            bucket.addLast(bitmap)
+        } else {
+            bitmap.recycle()
+        }
+    }
+
+    fun close(): Unit = synchronized(lock) {
+        closed = true
+        idle.values.flatten().forEach { bitmap ->
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+        idle.clear()
+        // In-flight buffers are released by the analyzer after inference and
+        // recycled there; they must not be recycled while MediaPipe reads them.
+    }
+
+    private fun obtain(geometry: RotationGeometry): Bitmap {
+        val key = RotatorBufferSize(geometry.outputWidth, geometry.outputHeight)
+        val bitmap = idle[key]?.pollFirst()
+            ?: Bitmap.createBitmap(
+                geometry.outputWidth,
+                geometry.outputHeight,
+                Bitmap.Config.ARGB_8888,
+            )
+        inUse += bitmap
+        return bitmap
+    }
+}
 
 /**
  * On-device MediaPipe PoseLandmarker wrapper in LIVE_STREAM mode.
@@ -143,13 +298,6 @@ class PoseLandmarkerHelper internal constructor(
 
     companion object {
         const val MODEL_ASSET = "pose_landmarker_full.task"
-
-        /** Rotates a camera frame upright before inference. */
-        fun rotate(bitmap: Bitmap, degrees: Int): Bitmap {
-            if (degrees == 0) return bitmap
-            val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
-            return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        }
     }
 }
 
@@ -264,20 +412,31 @@ private fun deliver(
  * CameraX analyzer with STRATEGY_KEEP_ONLY_LATEST upstream. Every ImageProxy is
  * closed in a finally block; only the derived landmark list escapes.
  */
-class PoseImageAnalyzer(
+class PoseImageAnalyzer internal constructor(
     private val helper: PoseLandmarkerHelper,
+    private val rotator: BitmapFrameRotator = BitmapFrameRotator(),
 ) : ImageAnalysis.Analyzer {
     override fun analyze(image: ImageProxy) {
+        var source: Bitmap? = null
+        var upright: Bitmap? = null
         try {
             if (!helper.isReady) return
-            val bitmap = image.toBitmap()
-            val rotation = image.imageInfo.rotationDegrees
-            val upright = PoseLandmarkerHelper.rotate(bitmap, rotation)
+            source = image.toBitmap()
+            upright = rotator.rotate(source, image.imageInfo.rotationDegrees)
+            // Canvas copied the source pixels synchronously. The ImageProxy and
+            // its temporary bitmap can be released before inference is posted.
+            source.recycle()
+            source = null
             helper.detect(upright, SystemClock.uptimeMillis())
         } catch (error: Throwable) {
             Log.w("PoseImageAnalyzer", "Frame analysis failed", error)
         } finally {
+            upright?.let(rotator::release)
+            source?.takeIf { !it.isRecycled }?.recycle()
             image.close()
         }
     }
+
+    /** Releases pooled buffers after the camera analyzer has stopped. */
+    fun close() = rotator.close()
 }

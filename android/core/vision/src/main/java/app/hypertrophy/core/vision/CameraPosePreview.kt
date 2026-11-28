@@ -136,6 +136,7 @@ fun CameraPosePreview(
                 if (providerFuture.isDone) providerFuture.get().unbindAll()
             }
             executor.shutdownNow()
+            analyzer.close()
             helper.close()
         }
     }

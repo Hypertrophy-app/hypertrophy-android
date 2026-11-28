@@ -218,6 +218,38 @@ class FormFaultDetectorTest {
     }
 
     @Test
+    fun faultCountsAggregateEveryEmittedCueWithoutPoseData() {
+        val detector = FormFaultDetector()
+        detector.evaluate(
+            frame = kneeCaveFrame(0L),
+            analyzer = SquatAnalyzer,
+            phase = RepPhase.BOTTOM_INFLECTION,
+            minAngleThisRep = 95f,
+        )
+        detector.evaluate(
+            frame = kneeCaveFrame(4_000L),
+            analyzer = SquatAnalyzer,
+            phase = RepPhase.BOTTOM_INFLECTION,
+            minAngleThisRep = 95f,
+        )
+        detector.evaluate(
+            frame = SyntheticPose.frame(
+                timestampMillis = 8_000L,
+                kneeAngleDegrees = 95f,
+                heelRise = 0f,
+            ),
+            analyzer = SquatAnalyzer,
+            phase = RepPhase.ECCENTRIC,
+        )
+
+        assertEquals(2, detector.faultCounts[FormFault.KNEE_CAVE])
+        assertEquals(1, detector.faultCounts[FormFault.HEEL_RISE])
+
+        detector.reset()
+        assertTrue(detector.faultCounts.isEmpty())
+    }
+
+    @Test
     fun historyKeepsDistinctFaultsForRecap() {
         val detector = FormFaultDetector()
         detector.evaluate(

@@ -43,6 +43,56 @@ class WorkoutPlanCodecTest {
     }
 
     @Test
+    fun tempoRoundTripPreservesCustomPrescription() {
+        val plan = listOf(
+            PlannedExercise(
+                "ex_back_squat",
+                sets = 5,
+                reps = 5,
+                weightKg = 100.0,
+                tempo = TempoTarget(4, 2, 2),
+            ),
+        )
+
+        val decoded = WorkoutPlanCodec.decode(WorkoutPlanCodec.encode(plan))
+
+        assertEquals(TempoTarget(4, 2, 2), decoded.single().tempo)
+        assertEquals(plan, decoded)
+    }
+
+    @Test
+    fun legacyAndExplicitTempoDefaultsUseThreeOneOne() {
+        val legacy = """[{"exerciseId":"ex_back_squat","sets":4,"reps":12,"weightKg":60.0}]"""
+        val explicit = listOf(PlannedExercise("ex_back_squat"))
+
+        assertEquals(TempoTarget.DEFAULT, WorkoutPlanCodec.decode(legacy).single().tempo)
+        assertEquals(
+            TempoTarget.DEFAULT,
+            WorkoutPlanCodec.decode(WorkoutPlanCodec.encode(explicit)).single().tempo,
+        )
+    }
+
+    @Test
+    fun invalidTempoSecondsAreClampedInBothDirections() {
+        val raw = """[{"exerciseId":"ex_back_squat","tempo":{"eccentricSec":0,"pauseSec":-3,"concentricSec":99}}]"""
+
+        val decodeClamped = WorkoutPlanCodec.decode(raw).single().tempo
+        val encodeClamped = WorkoutPlanCodec.decode(
+            WorkoutPlanCodec.encode(
+                listOf(
+                    PlannedExercise(
+                        "ex_back_squat",
+                        tempo = TempoTarget(0, -3, 99),
+                    ),
+                ),
+            ),
+        ).single().tempo
+
+        assertEquals(TempoTarget(1, 0, 12), decodeClamped)
+        assertEquals(TempoTarget(1, 0, 12), encodeClamped)
+    }
+
+    @Test
     fun malformedJsonDecodesToEmpty() {
         assertTrue(WorkoutPlanCodec.decode("not json").isEmpty())
         assertTrue(WorkoutPlanCodec.decode("""{"exerciseId":"ex_back_squat"}""").isEmpty())

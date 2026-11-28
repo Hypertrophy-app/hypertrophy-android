@@ -54,6 +54,10 @@ Legend: C = complete, P = partial, M = missing.
 Status after Phase 0: UI and UX is 6 complete, 0 partial, 0 missing. All other rows are
 unchanged from the baseline. Core total after Phase 0 is 29 complete, 24 partial, 9 missing.
 
+Status after Phase 1: AI Fitness Coach is 10 complete, 0 partial, 0 missing. All other rows
+remain unchanged from the previous status. Core total after Phase 1 is 34 complete, 19 partial,
+9 missing.
+
 ### UI and UX
 
 - C: dual themes with exact Phoenix tokens (`core/designsystem/.../theme/Color.kt`, `Theme.kt`,
@@ -77,6 +81,10 @@ unchanged from the baseline. Core total after Phase 0 is 29 complete, 24 partial
 - P: form correction has 4 hand-coded faults; recognition is a 60-frame heuristic for 5 patterns;
   camera assistant is advisory only; recap is deterministic templating; rest timer is plan-driven.
 - C: privacy-first on-device pipeline; no frames or landmarks transmitted.
+- Phase 1 resolution: all five partial items are complete. Form correction has 11 exercise-aware
+  rules, recognition has eight named local patterns with unknown handling, the camera assistant has
+  actionable lock/framing guidance, recap uses per-exercise offline history with collision-safe keys,
+  rest is explicit and plan-driven, and tempo plus depth targets are user-adjustable.
 
 ### Social
 
@@ -128,8 +136,8 @@ Each phase ends only when the relevant spec items are complete and the verificat
 section 6 exit with code 0. Do not start the next phase early.
 
 1. Phase 0, UI and UX, complete.
-2. Phase 1, AI Fitness Coach, current phase.
-3. Phase 2, Workout Planner and Management.
+2. Phase 1, AI Fitness Coach, complete.
+3. Phase 2, Workout Planner and Management, current phase.
 4. Phase 3, Progress Tracking and Analytics.
 5. Phase 4, Challenges and Gamification.
 6. Phase 5, Social Fitness and Friend Groups.
@@ -184,6 +192,28 @@ All AI Fitness Coach requirements must be genuinely usable and 100% local:
    session history, with no network or paid model. History identity must not collide by title.
 9. Privacy: no camera frames, landmarks, or raw pose streams are stored or transmitted; only
    compact session summaries may leave the device through the existing Room outbox.
+
+## 4.2 Phase 2 acceptance criteria
+
+All Planner requirements must be genuinely usable offline and driven by Room state:
+
+1. Exercise library: searchable local catalogue with readable instructions and detailed exercise
+   metadata, with no empty instruction payloads in the shipped catalogue.
+2. Workout builder: create, edit, duplicate, and reorder custom workouts and templates with sets,
+   reps, weight, rest, tempo, and exercise selection persisted through Room.
+3. Weekly planner: create, move, copy, and remove scheduled sessions across the week, with explicit
+   rest days and conflict handling that cannot silently overwrite an existing session.
+4. Workout logging: manual and coached sets produce complete session records with explicit duration,
+   per-exercise detail, and outbox entries that survive process death.
+5. Smart rescheduling: missed sessions are suggested against rest days and recent muscle recovery;
+   the athlete can accept, dismiss, or reschedule a suggestion without a network round trip.
+6. Rest timer and substitution: rest timers remain usable across screen navigation; substitutions
+   offer ranked local alternatives by movement pattern and muscle group with an explicit user
+   choice instead of a single automatic candidate.
+7. Offline mode: planner creation, scheduling, editing, and logging require no Clerk session and no
+   network; queued changes sync later through the existing outbox.
+8. UI compliance: every planner screen honours `LocalPhoenixColors`, uses string resources and
+   semantics, exposes 48dp touch targets, and observes Room flows rather than network calls.
 
 ## 5. Non-negotiable invariants
 
@@ -241,3 +271,14 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
 - 2026-11-28: camera assistant now gives actionable distance, angle, clipping, and lock-loss
   guidance. Set completion rejects incomplete and low-visibility frames, and the live form score
   recovers on clean full-depth reps. Full Android unit tests pass.
+- 2026-11-28: camera pipeline now rotates frames into pooled bitmap buffers with pure geometry and
+  immediate source recycling, releases in-flight buffers after detection, and closes the analyzer
+  before the landmarker. Rotation geometry and lifecycle tests pass.
+- 2026-11-28: recap history now uses immutable scheduled ids or sorted exercise ids, versioned
+  escaped codec rows with legacy support, per-exercise detail, recurring fault counts, target-aware
+  tempo scoring, and a user-adjustable depth target. Recap, summary, codec, key, tempo, and rotation
+  tests pass.
+- 2026-11-28: final Phase 1 verification passed on the exact pending source state.
+  `$env:JAVA_HOME='C:\Program Files\Java\jdk-21'; .\gradlew.bat testDebugUnitTest assembleDebug`
+  exited 0 from `android`; `npx tsc --noEmit` and `npx wrangler deploy --dry-run` exited 0 from
+  `backend`. Phase 1 AI Fitness Coach is complete; next sequential phase is Phase 2 Planner.

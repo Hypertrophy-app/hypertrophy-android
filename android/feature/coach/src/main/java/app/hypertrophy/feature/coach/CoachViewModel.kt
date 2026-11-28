@@ -8,6 +8,7 @@ import app.hypertrophy.core.data.local.TrainingDao
 import app.hypertrophy.core.data.local.WorkoutDao
 import app.hypertrophy.core.data.network.AuthSessionStore
 import app.hypertrophy.core.data.plan.PlannedExercise
+import app.hypertrophy.core.data.plan.TempoTarget
 import app.hypertrophy.core.data.plan.WorkoutPlanCodec
 import app.hypertrophy.core.data.sync.SessionOutboxBuilder
 import app.hypertrophy.core.data.sync.SessionSetInput
@@ -20,6 +21,7 @@ import app.hypertrophy.core.kinematics.ExercisePattern
 import app.hypertrophy.core.kinematics.ExerciseRecognitionSession
 import app.hypertrophy.core.kinematics.ExerciseStateMachine
 import app.hypertrophy.core.kinematics.FormCue
+import app.hypertrophy.core.kinematics.FormFault
 import app.hypertrophy.core.kinematics.FormFaultDetector
 import app.hypertrophy.core.kinematics.FormScoreTracker
 import app.hypertrophy.core.kinematics.PoseFrame
@@ -30,6 +32,7 @@ import app.hypertrophy.core.kinematics.analyzerFor
 import app.hypertrophy.feature.coach.music.MusicController
 import app.hypertrophy.feature.coach.music.MusicState
 import app.hypertrophy.feature.coach.recap.PersonalRecordMath
+import app.hypertrophy.feature.coach.recap.SessionHistoryKey
 import app.hypertrophy.feature.coach.recap.SessionHistoryStore
 import app.hypertrophy.feature.coach.recap.SessionRecap
 import app.hypertrophy.feature.coach.recap.SessionRecapGenerator
@@ -80,7 +83,9 @@ data class CoachUiState(
     val romPercent: Float = 0f,
     val angle: Float? = null,
     val targetAngle: Float = SquatAnalyzer.bottomAngle,
+    val targetRomPercent: Float = 100f,
     val tempoLabel: String = "3-1-1",
+    val tempoTarget: TempoTarget = TempoTarget.DEFAULT,
     val formCue: FormCue? = null,
     val formScore: Int = 100,
     val cameraAim: CameraAim? = null,
@@ -102,6 +107,18 @@ private data class ActiveExercise(
     val targetReps: Int,
     val weightKg: Double,
     val restSeconds: Int,
+    val tempoTarget: TempoTarget,
+)
+
+/** Immutable inputs captured when a session ends. */
+private data class SessionSnapshot(
+    val sets: List<CompletedSet>,
+    val tempos: List<TempoSnapshot>,
+    val recurringFaults: Map<FormFault, Int>,
+    val tempoTarget: TempoTarget,
+    val targetRomPercent: Float,
+    val historyKey: String,
+    val formScore: Int,
 )
 
 @HiltViewModel
@@ -130,6 +147,7 @@ class CoachViewModel @Inject constructor(
 
     private val repTempos = mutableListOf<TempoSnapshot>()
     private val sessionTempos = mutableListOf<TempoSnapshot>()
+    private val sessionFaultCounts = mutableMapOf<FormFault, Int>()
     private var setRomSum = 0f
     private var setRomCount = 0
 
@@ -325,6 +343,39 @@ class CoachViewModel @Inject constructor(
         }
     }
 
+    /** Adjusts the share of the exercise's full depth aimed for in this session. */
+    fun adjustTargetRomPercent(delta: Int) {
+        synchronized(lock) {
+            val step = if (delta >= 0) 5 else -5
+            _state.update {
+                it.copy(
+                    targetRomPercent = (it.targetRomPercent + step).coerceIn(50f, 100f),
+                )
+            }
+        }
+    }
+
+    /** Cycles the local tempo prescription; the plan supplies the initial value. */
+    fun adjustTempoTarget(delta: Int) {
+        synchronized(lock) {
+            val active = plan.getOrNull(currentIndex) ?: return
+            val currentIndexInPresets = TEMPO_PRESETS.indexOf(active.tempoTarget)
+                .takeIf { it >= 0 } ?: 0
+            val updated = TEMPO_PRESETS[
+                (currentIndexInPresets + delta).coerceIn(TEMPO_PRESETS.indices)
+            ]
+            plan = plan.toMutableList().also {
+                it[currentIndex] = active.copy(tempoTarget = updated)
+            }
+            _state.update {
+                it.copy(
+                    tempoTarget = updated,
+                    tempoLabel = updated.label,
+                )
+            }
+        }
+    }
+
     fun addRestTime(seconds: Int = 15) {
         if (!_state.value.isResting) return
         restEndsAtMs += seconds * 1_000L
@@ -352,8 +403,9 @@ class CoachViewModel @Inject constructor(
 
     fun endSession() {
         viewModelScope.launch {
-            if (!_state.value.planLoaded) return@launch
+            if (!_state.value.planLoaded || _state.value.recap != null) return@launch
             val snapshot = synchronized(lock) {
+                val current = _state.value
                 val all = setsByExercise.values.flatten().toMutableList()
                 if (stateMachine.completedReps > 0) {
                     val active = plan.getOrNull(currentIndex)
@@ -361,21 +413,32 @@ class CoachViewModel @Inject constructor(
                         all += CompletedSet(
                             exerciseId = active.exerciseId,
                             reps = stateMachine.completedReps,
-                            weightKg = _state.value.weightKg,
+                            weightKg = current.weightKg,
                             romPercent = if (setRomCount > 0) {
                                 setRomSum / setRomCount
                             } else {
                                 stateMachine.currentRomPercent
                             },
-                            tempoLabel = repTempos.lastOrNull()?.label() ?: "3-1-1",
-                            formScore = _state.value.formScore,
+                            tempoLabel = repTempos.lastOrNull()?.label()
+                                ?: active.tempoTarget.label,
+                            formScore = current.formScore,
+                            exerciseName = active.name,
                         )
                     }
                 }
-                all.toList() to sessionTempos.toList()
+                accumulateFaultCounts()
+                SessionSnapshot(
+                    sets = all.toList(),
+                    tempos = sessionTempos.toList(),
+                    recurringFaults = sessionFaultCounts.toMap(),
+                    tempoTarget = current.tempoTarget,
+                    targetRomPercent = current.targetRomPercent,
+                    historyKey = sessionHistoryKey(),
+                    formScore = current.formScore,
+                )
             }
-            val sets = snapshot.first
-            val tempos = snapshot.second
+            val sets = snapshot.sets
+            val tempos = snapshot.tempos
             cancelRest()
             if (sets.isEmpty()) {
                 // A quick workout with no logged sets must still be stoppable.
@@ -424,9 +487,12 @@ class CoachViewModel @Inject constructor(
                 title = workoutTitle,
                 sets = sets,
                 tempos = tempos,
-                formScore = _state.value.formScore,
+                formScore = snapshot.formScore,
+                recurringFaults = snapshot.recurringFaults,
+                targetRomPercent = snapshot.targetRomPercent,
+                tempoTarget = snapshot.tempoTarget,
             )
-            val historyKey = historyKey(workoutTitle)
+            val historyKey = snapshot.historyKey
             val previousSession = historyStore.previous(userId, historyKey)
             historyStore.save(userId, historyKey, metrics)
             val recap = SessionRecapGenerator.generate(metrics, previousSession, newPr)
@@ -527,6 +593,8 @@ class CoachViewModel @Inject constructor(
             pendingAdvance = false
             setsByExercise.clear()
             sessionTempos.clear()
+            faultDetector = FormFaultDetector()
+            sessionFaultCounts.clear()
             applyActiveExercise(0)
             _state.update {
                 it.copy(
@@ -559,6 +627,7 @@ class CoachViewModel @Inject constructor(
                 targetReps = item.reps,
                 weightKg = item.weightKg,
                 restSeconds = item.restSeconds,
+                tempoTarget = item.tempo,
             )
         }
     }
@@ -568,11 +637,12 @@ class CoachViewModel @Inject constructor(
         currentIndex = index
         analyzer = analyzerFor(active.kind)
         stateMachine = ExerciseStateMachine(analyzer)
-        faultDetector = FormFaultDetector()
         restDetector = AutoSetRestDetector()
         cameraAssistant.reset()
         recognition.reset()
         formScoreTracker.reset()
+        accumulateFaultCounts()
+        faultDetector = FormFaultDetector()
         repTempos.clear()
         setRomSum = 0f
         setRomCount = 0
@@ -591,6 +661,8 @@ class CoachViewModel @Inject constructor(
                 targetReps = active.targetReps,
                 weightKg = active.weightKg,
                 restSeconds = active.restSeconds,
+                tempoTarget = active.tempoTarget,
+                tempoLabel = active.tempoTarget.label,
                 exerciseIndex = index,
                 exerciseCount = plan.size,
                 queue = queueItems(),
@@ -617,11 +689,12 @@ class CoachViewModel @Inject constructor(
     ) {
         analyzer = analyzerFor(kind)
         stateMachine = ExerciseStateMachine(analyzer)
-        faultDetector = FormFaultDetector()
         restDetector = AutoSetRestDetector()
         cameraAssistant.reset()
         recognition.reset()
         formScoreTracker.reset()
+        accumulateFaultCounts()
+        faultDetector = FormFaultDetector()
         repTempos.clear()
         setRomSum = 0f
         setRomCount = 0
@@ -684,8 +757,9 @@ class CoachViewModel @Inject constructor(
             reps = reps,
             weightKg = _state.value.weightKg,
             romPercent = rom,
-            tempoLabel = repTempos.lastOrNull()?.label() ?: "3-1-1",
+            tempoLabel = repTempos.lastOrNull()?.label() ?: active.tempoTarget.label,
             formScore = _state.value.formScore,
+            exerciseName = active.name,
         )
         val exerciseSets = setsByExercise.getOrPut(active.exerciseId) { mutableListOf() }
         exerciseSets += set
@@ -721,6 +795,7 @@ class CoachViewModel @Inject constructor(
     }
 
     private fun resetTracking() {
+        accumulateFaultCounts()
         stateMachine = ExerciseStateMachine(analyzer)
         faultDetector.reset()
         restDetector.reset()
@@ -805,8 +880,15 @@ class CoachViewModel @Inject constructor(
         )
     }
 
-    private fun historyKey(title: String): String =
-        "workout:" + title.trim().lowercase().replace(Regex("\\s+"), "-")
+    private fun sessionHistoryKey(): String = scheduledWorkoutId
+        ?.let(SessionHistoryKey::scheduled)
+        ?: SessionHistoryKey.quick((setsByExercise.keys + plan.map { it.exerciseId }).toList())
+
+    private fun accumulateFaultCounts() {
+        faultDetector.faultCounts.forEach { (fault, count) ->
+            sessionFaultCounts.merge(fault, count, Int::plus)
+        }
+    }
 
     private fun quickExercise(kind: ExerciseKind): ActiveExercise {
         val info = exerciseInfo(kind)
@@ -818,6 +900,7 @@ class CoachViewModel @Inject constructor(
             targetReps = 8,
             weightKg = 60.0,
             restSeconds = REST_SECONDS,
+            tempoTarget = TempoTarget.DEFAULT,
         )
     }
 
@@ -835,5 +918,12 @@ class CoachViewModel @Inject constructor(
         const val TODAY_SENTINEL = "today"
         private const val MIN_REST_SECONDS = 15
         private const val MAX_REST_SECONDS = 600
+        private val TEMPO_PRESETS = listOf(
+            TempoTarget(2, 1, 1),
+            TempoTarget(3, 1, 1),
+            TempoTarget(4, 1, 1),
+            TempoTarget(3, 1, 2),
+            TempoTarget(4, 2, 2),
+        )
     }
 }

@@ -1,6 +1,9 @@
 package app.hypertrophy.feature.coach
 
+import app.hypertrophy.core.data.plan.TempoTarget
+import app.hypertrophy.core.kinematics.FormFault
 import app.hypertrophy.core.kinematics.TempoSnapshot
+import app.hypertrophy.feature.coach.recap.ExerciseDetail
 import app.hypertrophy.feature.coach.recap.PersonalRecordMath
 import app.hypertrophy.feature.coach.recap.SessionMetrics
 import app.hypertrophy.feature.coach.recap.SessionRecapGenerator
@@ -13,6 +16,7 @@ data class CompletedSet(
     val romPercent: Float,
     val tempoLabel: String,
     val formScore: Int,
+    val exerciseName: String = exerciseId,
 )
 
 /** Per-exercise aggregate used for personal-record updates. */
@@ -49,11 +53,26 @@ object SessionSummaryBuilder {
             )
         }
 
+    fun details(sets: List<CompletedSet>): List<ExerciseDetail> =
+        sets.groupBy { it.exerciseId }.map { (exerciseId, group) ->
+            ExerciseDetail(
+                exerciseId = exerciseId,
+                name = group.first().exerciseName.ifBlank { exerciseId },
+                sets = group.size,
+                reps = group.sumOf { it.reps },
+                avgRomPercent = group.map { it.romPercent }.average().toFloat(),
+                topWeightKg = group.maxOf { it.weightKg },
+            )
+        }
+
     fun metrics(
         title: String,
         sets: List<CompletedSet>,
         tempos: List<TempoSnapshot>,
         formScore: Int,
+        recurringFaults: Map<FormFault, Int> = emptyMap(),
+        targetRomPercent: Float = 100f,
+        tempoTarget: TempoTarget = TempoTarget.DEFAULT,
     ): SessionMetrics {
         require(sets.isNotEmpty()) { "session metrics need at least one set" }
         val bestSet = sets.maxByOrNull {
@@ -64,13 +83,22 @@ object SessionSummaryBuilder {
             sets = sets.size,
             reps = sets.sumOf { it.reps },
             avgRomPercent = sets.map { it.romPercent }.average().toFloat(),
-            tempoConsistencyPercent = SessionRecapGenerator.tempoConsistency(tempos),
+            tempoConsistencyPercent = SessionRecapGenerator.tempoConsistency(
+                tempos = tempos,
+                targetEccentricMs = tempoTarget.eccentricMs,
+                targetPauseMs = tempoTarget.pauseMs,
+                targetConcentricMs = tempoTarget.concentricMs,
+            ),
             formScore = formScore,
             topWeightKg = sets.maxOf { it.weightKg },
             estimated1RmKg = PersonalRecordMath.estimateOneRepMax(
                 bestSet.weightKg,
                 bestSet.reps,
             ),
+            exerciseDetails = details(sets),
+            recurringFaults = recurringFaults,
+            targetRomPercent = targetRomPercent,
+            tempoTargetLabel = tempoTarget.label,
         )
     }
 }

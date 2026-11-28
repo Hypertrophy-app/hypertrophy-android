@@ -1,5 +1,7 @@
 package app.hypertrophy.feature.coach
 
+import app.hypertrophy.core.data.plan.TempoTarget
+import app.hypertrophy.core.kinematics.FormFault
 import app.hypertrophy.core.kinematics.TempoSnapshot
 import app.hypertrophy.feature.coach.recap.PersonalRecordMath
 import org.junit.Assert.assertEquals
@@ -74,11 +76,45 @@ class SessionSummaryTest {
         )
     }
 
+    @Test
+    fun detailsAndTargetsPreservePerExerciseContext() {
+        val sets = listOf(
+            set("squat", reps = 5, weight = 100.0, rom = 92f, name = "Back Squat"),
+            set("squat", reps = 5, weight = 105.0, rom = 88f, name = "Back Squat"),
+            set("row", reps = 10, weight = 70.0, rom = 80f, name = "Chest Row"),
+        )
+
+        val metrics = SessionSummaryBuilder.metrics(
+            title = "Strength Day",
+            sets = sets,
+            tempos = listOf(
+                TempoSnapshot(4_000L, 2_000L, 2_000L),
+                TempoSnapshot(4_000L, 2_000L, 2_000L),
+            ),
+            formScore = 88,
+            recurringFaults = mapOf(FormFault.KNEE_CAVE to 2),
+            targetRomPercent = 95f,
+            tempoTarget = TempoTarget(4, 2, 2),
+        )
+
+        assertEquals(
+            listOf("Back Squat", "Chest Row"),
+            metrics.exerciseDetails.map { it.name },
+        )
+        assertEquals(90f, metrics.exerciseDetails.first().avgRomPercent, 0.000001f)
+        assertEquals(105.0, metrics.exerciseDetails.first().topWeightKg, 0.000001)
+        assertEquals(mapOf(FormFault.KNEE_CAVE to 2), metrics.recurringFaults)
+        assertEquals(95f, metrics.targetRomPercent, 0.000001f)
+        assertEquals("4-2-2", metrics.tempoTargetLabel)
+        assertEquals(100f, metrics.tempoConsistencyPercent, 0.000001f)
+    }
+
     private fun set(
         exerciseId: String,
         reps: Int,
         weight: Double,
         rom: Float = 80f,
+        name: String = exerciseId,
     ) = CompletedSet(
         exerciseId = exerciseId,
         reps = reps,
@@ -86,5 +122,6 @@ class SessionSummaryTest {
         romPercent = rom,
         tempoLabel = "3-1-1",
         formScore = 90,
+        exerciseName = name,
     )
 }

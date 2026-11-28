@@ -1,9 +1,20 @@
 package app.hypertrophy.feature.coach.recap
 
+import app.hypertrophy.core.kinematics.FormFault
 import app.hypertrophy.core.kinematics.TempoSnapshot
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/** Compact per-exercise snapshot kept on device for the next recap. */
+data class ExerciseDetail(
+    val exerciseId: String,
+    val name: String,
+    val sets: Int,
+    val reps: Int,
+    val avgRomPercent: Float,
+    val topWeightKg: Double,
+)
 
 /** Aggregate metrics for one finished coach session. */
 data class SessionMetrics(
@@ -15,6 +26,10 @@ data class SessionMetrics(
     val formScore: Int,
     val topWeightKg: Double,
     val estimated1RmKg: Double,
+    val exerciseDetails: List<ExerciseDetail> = emptyList(),
+    val recurringFaults: Map<FormFault, Int> = emptyMap(),
+    val targetRomPercent: Float = 100f,
+    val tempoTargetLabel: String = "3-1-1",
 )
 
 data class SessionRecap(
@@ -24,12 +39,20 @@ data class SessionRecap(
     val formScore: Int,
     val romPercent: Float,
     val newPr: Boolean,
+    val insights: List<String> = emptyList(),
+)
+
+/** Everything the on-device rule engine needs for one recap. */
+data class SessionRecapInput(
+    val current: SessionMetrics,
+    val previous: SessionMetrics?,
+    val isNewPr: Boolean,
 )
 
 /**
  * Deterministic natural-language recap. No network call and no generative
  * model: the same metrics always produce the same summary, which keeps the
- * post-workout review instant and reproducible offline.
+ * post-workout review instant, reproducible, and offline.
  */
 object SessionRecapGenerator {
     /**
@@ -51,7 +74,11 @@ object SessionRecapGenerator {
         current: SessionMetrics,
         previous: SessionMetrics?,
         isNewPr: Boolean,
-    ): SessionRecap {
+    ): SessionRecap = generate(SessionRecapInput(current, previous, isNewPr))
+
+    fun generate(input: SessionRecapInput): SessionRecap {
+        val current = input.current
+        val previous = input.previous
         val rom = current.avgRomPercent.coerceIn(0f, 100f)
         val form = current.formScore.coerceIn(0, 100)
         val tempo = current.tempoConsistencyPercent.coerceIn(0f, 100f)
@@ -79,7 +106,7 @@ object SessionRecapGenerator {
             "",
         )
 
-        val prLine = if (isNewPr) {
+        val prLine = if (input.isNewPr) {
             "New personal record at ${kg(current.topWeightKg)} kg."
         } else {
             val previousBest = previous?.topWeightKg
@@ -91,10 +118,12 @@ object SessionRecapGenerator {
             }
         }
 
+        val insights = coachingInsights(input)
+        val insightText = if (insights.isEmpty()) "" else " " + insights.joinToString(" ")
         val body = "${current.sets} sets, ${current.reps} reps. " +
-            "$romLine $tempoLine $formLine $prLine"
+            "$romLine $tempoLine $formLine $prLine$insightText"
 
-        val prTag = if (isNewPr) " | New PR" else ""
+        val prTag = if (input.isNewPr) " | New PR" else ""
         val shareText = "HYPERTROPHY | $headline | ROM ${rom.roundToInt()}% | " +
             "Form $form | Tempo ${tempo.roundToInt()}%$prTag"
 
@@ -104,13 +133,14 @@ object SessionRecapGenerator {
             shareText = shareText,
             formScore = form,
             romPercent = rom,
-            newPr = isNewPr,
+            newPr = input.isNewPr,
+            insights = insights,
         )
     }
 
     /**
-     * Percentage agreement with a 3-1-1 tempo target. Exact 3-1-1 reps score
-     * 100; large phase deviations pull the score toward zero.
+     * Percentage agreement with the prescription. Exact target reps score 100;
+     * large phase deviations pull the score toward zero.
      */
     fun tempoConsistency(
         tempos: List<TempoSnapshot>,
@@ -128,6 +158,76 @@ object SessionRecapGenerator {
         }
         val average = deviation / (tempos.size * 3)
         return (100.0 - average * 100.0).coerceIn(0.0, 100.0).toFloat()
+    }
+
+    private fun coachingInsights(input: SessionRecapInput): List<String> {
+        val insights = mutableListOf<String>()
+        val current = input.current
+        val previous = input.previous
+        val details = current.exerciseDetails
+        val previousDetails = previous?.exerciseDetails.orEmpty()
+
+        if (details.isNotEmpty()) {
+            val biggestLoadGain = details.mapNotNull { detail ->
+                val prior = previousDetails.firstOrNull { it.exerciseId == detail.exerciseId }
+                prior?.let { detail.topWeightKg - it.topWeightKg to detail }
+            }.maxByOrNull { it.first }
+            if (biggestLoadGain != null && biggestLoadGain.first >= 0.5) {
+                insights += "${biggestLoadGain.second.name} top set up " +
+                    "${kg(biggestLoadGain.first)} kg from last session."
+            }
+
+            val target = current.targetRomPercent.coerceIn(1f, 100f)
+            val shallowest = details.minByOrNull { it.avgRomPercent }
+            if (shallowest != null && shallowest.avgRomPercent < target - 5f) {
+                insights += "${shallowest.name} ROM held at " +
+                    "${shallowest.avgRomPercent.roundToInt()}%; " +
+                    "chase the ${target.roundToInt()}% depth target next time."
+            }
+
+            if (previousDetails.isEmpty()) {
+                insights += "${details.first().name} is now the saved baseline."
+            }
+        }
+
+        if (previous != null) {
+            val romDelta = current.avgRomPercent - previous.avgRomPercent
+            when {
+                romDelta >= 3f -> insights += "Depth is trending up across the session."
+                romDelta <= -3f -> insights += "Depth slipped; rebuild range before adding load."
+            }
+            val tempoDelta = current.tempoConsistencyPercent - previous.tempoConsistencyPercent
+            when {
+                tempoDelta >= 3f -> insights += "Tempo control is improving."
+                tempoDelta <= -3f -> insights += "Tempo drifted; keep the eccentric slow."
+            }
+        }
+
+        val recurring = current.recurringFaults.maxByOrNull { it.value }
+        if (recurring != null && recurring.value >= 2) {
+            insights += "${faultAdvice(recurring.key)} " +
+                "It showed up ${recurring.value} times."
+        }
+
+        if (current.tempoTargetLabel.isNotBlank() && current.tempoTargetLabel != "3-1-1") {
+            insights += "Tempo was scored against ${current.tempoTargetLabel}."
+        }
+
+        return insights.distinct()
+    }
+
+    private fun faultAdvice(fault: FormFault): String = when (fault) {
+        FormFault.KNEE_CAVE -> "Knees caved in. Drive them out over your toes."
+        FormFault.TORSO_LEAN -> "Torso lean crept in. Brace and stay upright."
+        FormFault.INSUFFICIENT_DEPTH -> "Several reps stopped short. Prioritise full depth."
+        FormFault.BAR_PATH_ASYMMETRY -> "One side drifted. Keep the bar level."
+        FormFault.HEEL_RISE -> "Heels lifted. Stay flat through the whole foot."
+        FormFault.ELBOW_FLARE -> "Elbows flared out. Tuck them closer to your ribs."
+        FormFault.SHOULDER_SHRUG -> "Shoulders climbed toward your ears. Pull them down."
+        FormFault.WRIST_DEVIATION -> "Wrists bent out of line. Stack them over your elbows."
+        FormFault.BACK_ROUNDED -> "Your back rounded. Hinge from the hips."
+        FormFault.KNEE_BEND -> "Knees bent too deeply. Hold a softer knee bend."
+        FormFault.ELBOW_DRIFT -> "Elbows drifted away from your sides."
     }
 
     private fun deviationRatio(actualMs: Long, targetMs: Long): Double {

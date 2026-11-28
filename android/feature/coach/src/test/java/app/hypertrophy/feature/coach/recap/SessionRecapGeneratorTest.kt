@@ -1,5 +1,6 @@
 package app.hypertrophy.feature.coach.recap
 
+import app.hypertrophy.core.kinematics.FormFault
 import app.hypertrophy.core.kinematics.TempoSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +102,62 @@ class SessionRecapGeneratorTest {
     }
 
     @Test
+    fun insightsUsePerExerciseLoadDepthFaultsAndTempoTarget() {
+        val current = metrics(
+            details = listOf(
+                ExerciseDetail("ex_back_squat", "Back Squat", 3, 24, 76f, 102.5),
+                ExerciseDetail("ex_bench_press", "Bench Press", 3, 24, 90f, 80.0),
+            ),
+            recurringFaults = mapOf(FormFault.KNEE_CAVE to 3),
+            targetRom = 90f,
+            tempoLabel = "4-2-2",
+        )
+        val previous = metrics(
+            details = listOf(
+                ExerciseDetail("ex_back_squat", "Back Squat", 3, 24, 88f, 100.0),
+                ExerciseDetail("ex_bench_press", "Bench Press", 3, 24, 89f, 80.0),
+            ),
+        )
+
+        val recap = SessionRecapGenerator.generate(
+            current = current,
+            previous = previous,
+            isNewPr = false,
+        )
+
+        assertEquals(4, recap.insights.size)
+        assertTrue(recap.insights.any { it.contains("Back Squat top set up 2.5 kg") })
+        assertTrue(recap.insights.any { it.contains("chase the 90% depth target") })
+        assertTrue(recap.insights.any { it.contains("Knees caved in") })
+        assertTrue(recap.insights.any { it.contains("scored against 4-2-2") })
+        assertTrue(recap.body.contains("Back Squat top set up 2.5 kg"))
+        assertTrue(recap.shareText.startsWith("HYPERTROPHY |"))
+    }
+
+    @Test
+    fun targetAwareTempoScoresTheRequestedRhythm() {
+        val score = SessionRecapGenerator.tempoConsistency(
+            tempos = listOf(
+                TempoSnapshot(4_000L, 2_000L, 2_000L),
+                TempoSnapshot(4_000L, 2_000L, 2_000L),
+            ),
+            targetEccentricMs = 4_000L,
+            targetPauseMs = 2_000L,
+            targetConcentricMs = 2_000L,
+        )
+
+        assertEquals(100f, score, 0.01f)
+        assertTrue(
+            SessionRecapGenerator.tempoConsistency(
+                listOf(TempoSnapshot(3_000L, 1_000L, 1_000L)),
+                targetEccentricMs = 4_000L,
+                targetPauseMs = 2_000L,
+                targetConcentricMs = 2_000L,
+            ) < 100f,
+        )
+    }
+
+    @Test
     fun exactTargetTempoScoresOneHundred() {
         val score = SessionRecapGenerator.tempoConsistency(
             listOf(
@@ -147,6 +204,10 @@ class SessionRecapGeneratorTest {
         tempo: Float = 88f,
         form: Int = 90,
         sets: Int = 3,
+        details: List<ExerciseDetail> = emptyList(),
+        recurringFaults: Map<FormFault, Int> = emptyMap(),
+        targetRom: Float = 100f,
+        tempoLabel: String = "3-1-1",
     ): SessionMetrics = SessionMetrics(
         exerciseName = "Back Squat",
         sets = sets,
@@ -156,5 +217,9 @@ class SessionRecapGeneratorTest {
         formScore = form,
         topWeightKg = topWeight,
         estimated1RmKg = topWeight * 1.2,
+        exerciseDetails = details,
+        recurringFaults = recurringFaults,
+        targetRomPercent = targetRom,
+        tempoTargetLabel = tempoLabel,
     )
 }
