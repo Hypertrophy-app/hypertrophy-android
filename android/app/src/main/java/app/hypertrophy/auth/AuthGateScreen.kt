@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -111,6 +112,7 @@ fun AuthGateScreen(
                     onModeChange(if (isSignUp) AuthMode.SignIn else AuthMode.SignUp)
                 },
                 enabled = !busy,
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(
                     text = if (isSignUp) {
@@ -154,10 +156,18 @@ fun AuthGateScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(modifier = Modifier.height(4.dp))
-            TextButton(onClick = onResendCode, enabled = !busy) {
+            TextButton(
+                onClick = onResendCode,
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text("Resend code", color = colors.emberOrange)
             }
-            TextButton(onClick = onEditEmail, enabled = !busy) {
+            TextButton(
+                onClick = onEditEmail,
+                enabled = !busy,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text("Use a different email", color = colors.textSecondary)
             }
         }

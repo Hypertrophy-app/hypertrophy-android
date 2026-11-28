@@ -31,11 +31,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -125,7 +125,10 @@ fun ProfileScreen(
                     color = colors.textSecondary,
                 )
             }
-            TextButton(onClick = onSignOut) {
+            TextButton(
+                onClick = onSignOut,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text("Sign out", color = colors.solarGold)
             }
         }
@@ -192,7 +195,7 @@ private fun AppearanceSection() {
                 onClick = { ThemePreferences.set(context, mode) },
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (isSelected) colors.crimsonPrimary else Color.Transparent,
+                    containerColor = if (isSelected) colors.crimsonPrimary else colors.surface.copy(alpha = 0f),
                     contentColor = if (isSelected) colors.onCrimson else colors.textSecondary,
                 ),
             ) {
@@ -310,12 +313,12 @@ private fun StatTile(
     ) {
         Text(
             text = label,
-            style = PhoenixMonoTextStyle.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary,
         )
         Text(
             text = value,
-            style = PhoenixMonoTextStyle.copy(fontSize = 22.sp, lineHeight = 24.sp),
+            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp, lineHeight = 24.sp),
             color = colors.textPrimary,
         )
         Text(
@@ -336,14 +339,14 @@ private fun RecoverySection(recovery: List<MuscleRecovery>, nowMillis: Long) {
             text = "FRONT",
             modifier = Modifier.weight(1f),
             textAlign = TextAlign.Center,
-            style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 13.sp),
+            style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary,
         )
         Text(
             text = "BACK",
             modifier = Modifier.weight(1f),
             textAlign = TextAlign.Center,
-            style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 13.sp),
+            style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary,
         )
     }
@@ -870,13 +873,17 @@ private fun HealthConnectCard(
         if (state.healthConnectAvailable) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!state.healthConnectGranted) {
-                    TextButton(onClick = onRequestHealthPermissions) {
+                    TextButton(
+                        onClick = onRequestHealthPermissions,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text("Grant permission", color = colors.solarGold)
                     }
                 } else {
                     TextButton(
                         onClick = onExportToHealthConnect,
                         enabled = !state.healthBusy,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(
                             text = if (state.healthBusy) "Exporting..." else "Export sessions",
@@ -894,7 +901,7 @@ private fun SectionTitle(text: String) {
     val colors = LocalPhoenixColors.current
     Text(
         text = text.uppercase(Locale.US),
-        style = PhoenixMonoTextStyle.copy(fontSize = 12.sp, lineHeight = 14.sp),
+        style = MaterialTheme.typography.titleSmall,
         color = colors.textSecondary,
     )
 }

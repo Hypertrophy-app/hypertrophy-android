@@ -1,6 +1,7 @@
 package app.hypertrophy.feature.profile
 
 import androidx.compose.ui.graphics.Color
+import app.hypertrophy.core.designsystem.theme.DarkPhoenixColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,9 +36,9 @@ class RecoveryMapTest {
 
     @Test
     fun recoveryColorMapsToPhoenixTokens() {
-        assertEquals(Color(0xFFFF2A4B), recoveryColor(RecoveryStatus.FATIGUED))
-        assertEquals(Color(0xFFFF6B1A), recoveryColor(RecoveryStatus.RECOVERING))
-        assertEquals(Color(0xFFFFB800), recoveryColor(RecoveryStatus.PRIME))
+        assertEquals(Color(0xFFFF2A4B), recoveryColor(RecoveryStatus.FATIGUED, DarkPhoenixColors))
+        assertEquals(Color(0xFFFF6B1A), recoveryColor(RecoveryStatus.RECOVERING, DarkPhoenixColors))
+        assertEquals(Color(0xFFFFB800), recoveryColor(RecoveryStatus.PRIME, DarkPhoenixColors))
     }
 }
 

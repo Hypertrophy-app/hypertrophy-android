@@ -1,6 +1,11 @@
 package app.hypertrophy.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.hypertrophy.R
 import app.hypertrophy.core.designsystem.component.PhoenixIgnitionButton
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.feature.coach.CoachViewModel
@@ -68,8 +75,8 @@ fun MainScaffold(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val tabs = listOf(
-                                TabItem("today", "Today", Icons.Filled.Home),
-                                TabItem("workouts", "Workouts", Icons.AutoMirrored.Filled.List),
+                                TabItem("today", stringResource(R.string.nav_today), Icons.Filled.Home),
+                                TabItem("workouts", stringResource(R.string.nav_workouts), Icons.AutoMirrored.Filled.List),
                             )
                             tabs.forEach { tab ->
                                 NavigationBarItem(
@@ -92,14 +99,14 @@ fun MainScaffold(
                                 ) {
                                     Icon(
                                         Icons.Filled.Add,
-                                        contentDescription = "Start",
+                                        contentDescription = stringResource(R.string.nav_start),
                                         tint = colors.onCrimson,
                                     )
                                 }
                             }
                             val tabs2 = listOf(
-                                TabItem("squad", "Squad", Icons.Filled.Star),
-                                TabItem("you", "You", Icons.Filled.Person),
+                                TabItem("squad", stringResource(R.string.nav_squad), Icons.Filled.Star),
+                                TabItem("you", stringResource(R.string.nav_you), Icons.Filled.Person),
                             )
                             tabs2.forEach { tab ->
                                 NavigationBarItem(
@@ -118,11 +125,16 @@ fun MainScaffold(
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
             content()
-            if (showBottomBar && fabExpanded) {
+            AnimatedVisibility(
+                visible = showBottomBar && fabExpanded,
+                enter = slideInVertically(initialOffsetY = { it / 4 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it / 4 }) + fadeOut(),
+                label = "start-menu",
+            ) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .clickable(onClickLabel = "Dismiss start menu") {
+                        .clickable(onClickLabel = stringResource(R.string.nav_dismiss_start_menu)) {
                             fabExpanded = false
                         },
                 )
@@ -134,7 +146,7 @@ fun MainScaffold(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     PhoenixIgnitionButton(
-                        text = "Start Scheduled",
+                        text = stringResource(R.string.nav_start_scheduled),
                         onClick = {
                             fabExpanded = false
                             // The sentinel resolves the first incomplete
@@ -143,11 +155,11 @@ fun MainScaffold(
                         },
                     )
                     PhoenixIgnitionButton(
-                        text = "Quick Workout",
+                        text = stringResource(R.string.nav_quick_workout),
                         onClick = { fabExpanded = false; onQuickWorkout() },
                     )
                     PhoenixIgnitionButton(
-                        text = "Host/Join Squad Session",
+                        text = stringResource(R.string.nav_host_join_squad),
                         onClick = { fabExpanded = false; onHostJoinSquad() },
                     )
                 }

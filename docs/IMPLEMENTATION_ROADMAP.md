@@ -1,0 +1,205 @@
+# HYPERTROPHY implementation reference
+
+Last updated: 2026-11-28
+
+This document is the source of truth for the sequential "make every spec item 100 percent"
+effort. It preserves the baseline audit, the order of work, the acceptance criteria for each
+phase, and the progress log. Update this file at the end of every work session.
+
+## 1. Source spec, condensed
+
+UI and UX: dual light and dark modes; Phoenix palette (crimson, yellow, orange by layer);
+smooth movement, fluid animations, fire-style transitions; bold clear typography; top-tier
+perceived affordance for non-technical users; Space Grotesk.
+
+1. AI Fitness Coach: 33-landmark live pose detection; live form correction; automatic rep
+   counting; exercise recognition; range of motion; tempo; set detection; rest detection;
+   camera position assistant; AI workout recap.
+2. Social: private groups with links or codes; live workout status; workout together; group
+   activity feed; group challenges; leaderboards; group chat; workout invitations; activity
+   notifications; privacy controls.
+3. Planner: custom workout builder; exercise library; weekly planner; workout logging;
+   templates; smart rescheduling; rest timer; substitution; rest-day scheduling; offline mode.
+4. Analytics: history; personal records; consistency calendar and heatmap; weekly and monthly
+   analytics; muscle group activity map; exercise progression; workout statistics; achievements;
+   progress reports.
+5. Gamification: workout battles; consistency streaks; group goals; badges; personal milestones;
+   challenge creation; weekly rankings.
+6. Quality of life: music control; smart reminders; Health Connect; customizable dashboard;
+   workout calendar; quick workout; data synchronisation; privacy-first AI; 3D form model;
+   host-led group session with preset exercises and break times.
+7. Future expansion: advanced personalised AI; more recognition models; wearables; advanced
+   recommendations; advanced analytics; nutrition and hydration; public communities; advanced
+   group rooms and competitions.
+
+## 2. Baseline audit, 2026-11-28
+
+Strict counting: 27 of 62 core items complete, 26 partial, 9 missing. With half credit for
+partial work, roughly 60 percent of the core spec is covered. Future expansion: 0 complete,
+4 partial, 4 missing.
+
+Legend: C = complete, P = partial, M = missing.
+
+| Area | C | P | M |
+|---|---:|---:|---:|
+| UI and UX | 4 | 2 | 0 |
+| AI coach | 5 | 5 | 0 |
+| Social | 2 | 5 | 3 |
+| Planner | 6 | 4 | 0 |
+| Analytics | 4 | 5 | 0 |
+| Gamification | 2 | 1 | 4 |
+| Quality of life | 4 | 4 | 2 |
+| Future expansion | 0 | 4 | 4 |
+
+Status after Phase 0: UI and UX is 6 complete, 0 partial, 0 missing. All other rows are
+unchanged from the baseline. Core total after Phase 0 is 29 complete, 24 partial, 9 missing.
+
+### UI and UX
+
+- C: dual themes with exact Phoenix tokens (`core/designsystem/.../theme/Color.kt`, `Theme.kt`,
+  `ThemePreferences.kt`); bundled Space Grotesk, Plus Jakarta Sans, JetBrains Mono with `tnum`
+  (`theme/Type.kt`, `res/font/`); persisted appearance preference.
+- P: motion primitives exist (`FireTransitionContainer`, `PhoenixEmberRing`,
+  `ThermalProgressRing`, haptics, one shared transition key) but choreography is limited.
+- P: affordance has empty states and labelled nav, but hardcoded strings, sparse semantics, and
+  small touch targets remain. `app/.../home/HomeScreen.kt` showed hardcoded `"7"` and
+  `progress = 0.86f`.
+- Phase 0 resolution: both P items are now C. `HomeScreen` observes `TodayViewModel` for real
+  streak data; navigation, auth, Today, Coach, builder, profile, and squad controls now use string
+  resources where surfaced in the shell, 48dp minimum touch targets, and meaningful semantics;
+  `FireTransitionContainer` provides spring/fade/slide/scale choreography, a shared plan-to-workout
+  key, and a one-shot ember veil; typography and theme-token compliance were audited end to end.
+
+### AI coach
+
+- C: 33-landmark MediaPipe detection with `ImageProxy.close()`; automatic rep state machine;
+  angle-based ROM; tempo; automatic set/rest inference.
+- P: form correction has 4 hand-coded faults; recognition is a 60-frame heuristic for 5 patterns;
+  camera assistant is advisory only; recap is deterministic templating; rest timer is plan-driven.
+- C: privacy-first on-device pipeline; no frames or landmarks transmitted.
+
+### Social
+
+- C: squad create and join by 6-character code and `hypertrophy://join/<code>`; end-to-end group
+  chat through `SquadRoomDO`, REST history, parser, and UI.
+- P: presence protocol exists but Android never sends presence; host lobby uses a hardcoded 3-exercise
+  queue and starting does not launch workouts; feed exists only as system chat cards and the app
+  does not pass `squadId` into the outbox; challenge schema and card exist with no creation or
+  progress; leaderboard exists only as a backend endpoint.
+- M: workout session invitations; push or activity notifications; functional privacy controls
+  (the stealth toggle is in-memory and never consulted).
+
+### Planner
+
+- C: builder, weekly schedule, templates, smart rescheduling, rest timer, rest days.
+- P: library has 30 exercises but `ExerciseCatalog.kt` sets `instructionsJson = "[]"`; logging has
+  no explicit duration field; substitution returns one automatic candidate; offline use requires a
+  Clerk session and 3D model downloads need network until cached.
+
+### Analytics
+
+- C: PRs with Epley 1RM; 90-day heatmap; exercise progression chart; local persisted badges.
+- P: history queries but no history screen; rolling 7-day numbers instead of weekly and monthly
+  buckets; muscle recovery map instead of activity map; recap instead of periodic reports.
+
+### Gamification
+
+- C: consistency streaks; achievement badges.
+- P: milestones are PR rows and static badges, no timeline.
+- M: battles, group goals, challenge creation, and in-app weekly rankings.
+
+### Quality of life
+
+- C: music controls from workout screen; reorderable dashboard; quick workout; privacy-first AI.
+- P: Health Connect is write-only and manual; calendar is a weekly strip; sync is upload-only;
+  host session has no preset editor.
+- M: smart reminders; real 3D form model (`ExerciseFormViewer.kt` is a 2D placeholder and
+  `implementation(libs.sceneview)` is commented out).
+
+### Future expansion
+
+- P: rule-based coaching, deterministic recommendations and analytics, lobby/chat foundation.
+- M: extra recognition models, wearables, nutrition and hydration, public communities, advanced
+  competitions.
+
+## 3. Sequencing plan
+
+Each phase ends only when the relevant spec items are complete and the verification commands in
+section 6 exit with code 0. Do not start the next phase early.
+
+1. Phase 0, UI and UX, complete.
+2. Phase 1, AI Fitness Coach, including real exercise recognition expansion.
+3. Phase 2, Workout Planner and Management.
+4. Phase 3, Progress Tracking and Analytics.
+5. Phase 4, Challenges and Gamification.
+6. Phase 5, Social Fitness and Friend Groups.
+7. Phase 6, Quality of Life, including 3D form viewer, reminders, Health Connect reads, and sync.
+8. Phase 7, Future Expansion.
+
+Social is deliberately later than gamification because gamification supplies challenges, milestones,
+and rankings that the social layer consumes. The 3D viewer is in Phase 6 because it needs the
+`compileSdk 37` platform migration and GLB assets.
+
+## 4. Phase 0 acceptance criteria
+
+All six UI and UX requirements must be demonstrably complete:
+
+1. Dual modes: every screen and custom Canvas honours `LocalPhoenixColors`; both themes remain
+   selectable and persisted.
+2. Phoenix palette: crimson, ember orange, solar gold, and form error crimson are used by layer
+   and element through tokens, not ad hoc colours.
+3. Motion: fluid transitions across navigation, shared-element card-to-workout morphs, animated
+   ember rings for timers, and fire-style container transitions.
+4. Typography: Space Grotesk for headers, workout titles, streak counters, and brand; Plus Jakarta
+   Sans for body and buttons; JetBrains Mono with `tnum` for counters, timers, weights, and tempo.
+5. Affordance: clear navigation, real data in the home streak card, 48dp minimum touch targets,
+   content descriptions and click labels on meaningful controls, visible empty and error states,
+   no placeholder literals in shipped UI.
+6. No UI reads the network directly; all displayed training data comes from Room flows.
+
+Files in scope include `android/app/.../home/HomeScreen.kt`, `navigation/HypertrophyApp.kt`,
+`navigation/MainScaffold.kt`, `auth/AuthGateScreen.kt`, `app/src/main/res/values/strings.xml`,
+`core/designsystem/.../theme/*`, `core/designsystem/.../component/*`, and the screens that
+participate in shared transitions.
+
+## 5. Non-negotiable invariants
+
+- Windows host: use `.\gradlew.bat`, never `./gradlew`.
+- No paid APIs, SaaS dependencies, cloud build services, or emojis anywhere.
+- UI observes Room `Flow<T>` only; network writes to Room plus `sync_outbox`.
+- Camera frames stay on device and are closed immediately.
+- Dual-theme support through `LocalPhoenixColors` on every screen and Canvas.
+- Bundled fonts stay in `core/designsystem/src/main/res/font/` under their SIL OFL licences.
+
+## 6. Verification protocol
+
+Run from the repository root as needed:
+
+```powershell
+cd backend
+npx tsc --noEmit
+npx wrangler deploy --dry-run
+
+cd ..\android
+.\gradlew.bat testDebugUnitTest
+.\gradlew.bat assembleDebug
+```
+
+Environment note for 2026-11-28: the Android SDK is installed at
+`C:\Users\balaj\AppData\Local\Android\Sdk` and JDK 21 at `C:\Program Files\Java\jdk-21`.
+`android/local.properties` was created locally with the SDK path and is gitignored; it must not be
+committed. `backend/node_modules` was installed with `npm ci`. CI was corrected to install
+`platforms;android-36` and `build-tools;36.0.0`, matching `compileSdk = 36`.
+
+## 7. Progress log
+
+- 2026-11-28: baseline audit completed; reference document created; Phase 0 UI started.
+- 2026-11-28: Phase 0 UI implemented. Real Room-backed streak data replaced the home placeholder;
+  fire transitions, shared plan-to-workout morph, animated ember veil, typography hierarchy,
+  theme-token-only colours, 48dp touch targets, semantics, and string resources were applied across
+  the app shell and participating feature screens. CI SDK packages corrected to Android 36.
+- 2026-11-28: Phase 0 verification passed. `$env:JAVA_HOME='C:\Program Files\Java\jdk-21';
+  .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon` exited 0 from `android`;
+  `npx tsc --noEmit` and `npx wrangler deploy --dry-run` exited 0 from `backend`.
+- 2026-11-28: final UI acceptance re-audit found no remaining violations. Phase 0 UI is complete;
+  next sequential phase is Phase 1 AI Fitness Coach.

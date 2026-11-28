@@ -1,7 +1,6 @@
 package app.hypertrophy.feature.profile
 
 import androidx.compose.ui.graphics.Color
-import app.hypertrophy.core.designsystem.theme.DarkPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixColors
 import java.util.concurrent.TimeUnit
 
@@ -61,7 +60,7 @@ fun recoveryStatus(lastTrainedAtMillis: Long?, nowMillis: Long): RecoveryStatus 
 
 fun recoveryColor(
     status: RecoveryStatus,
-    colors: PhoenixColors = DarkPhoenixColors,
+    colors: PhoenixColors,
 ): Color = when (status) {
     RecoveryStatus.FATIGUED -> colors.formErrorCrimson
     RecoveryStatus.RECOVERING -> colors.emberOrange

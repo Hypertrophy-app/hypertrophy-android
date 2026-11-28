@@ -63,7 +63,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.BackHandler
 import app.hypertrophy.core.designsystem.component.PhoenixIgnitionButton
+import app.hypertrophy.core.designsystem.component.PhoenixSharedKeys
 import app.hypertrophy.core.designsystem.component.ThermalProgressRing
+import app.hypertrophy.core.designsystem.component.sharedFireElement
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
@@ -210,8 +212,8 @@ fun CoachScreen(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0f to colors.canvas.copy(alpha = 0.9f),
-                            0.30f to Color.Transparent,
-                            0.56f to Color.Transparent,
+                            0.30f to colors.canvas.copy(alpha = 0f),
+                            0.56f to colors.canvas.copy(alpha = 0f),
                             1f to colors.canvas.copy(alpha = 0.97f),
                         ),
                     ),
@@ -316,7 +318,11 @@ private fun CoachTopBar(
 ) {
     val colors = LocalPhoenixColors.current
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .sharedFireElement(PhoenixSharedKeys.PLAN_TO_WORKOUT),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "Back",
@@ -326,7 +332,7 @@ private fun CoachTopBar(
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
                     .clip(RoundedCornerShape(50))
-                    .clickable(onClick = onBack)
+                    .clickable(onClick = onBack, onClickLabel = "Leave workout")
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -353,7 +359,7 @@ private fun CoachTopBar(
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
                     .clip(RoundedCornerShape(50))
-                    .clickable(onClick = onEndSession)
+                    .clickable(onClick = onEndSession, onClickLabel = "End workout and show recap")
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
@@ -361,7 +367,7 @@ private fun CoachTopBar(
         if (state.workoutTitle.isNotBlank()) {
             Text(
                 text = state.workoutTitle.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -412,17 +418,20 @@ private fun ExerciseQueueStrip(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 48.dp)
                     .wrapContentSize()
                     .clip(RoundedCornerShape(50))
                     .background(background)
                     .border(
                         1.dp,
                         if (complete && !item.isCurrent) colors.solarGold.copy(alpha = 0.6f)
-                        else Color.Transparent,
+                        else colors.canvas.copy(alpha = 0f),
                         RoundedCornerShape(50),
                     )
-                    .clickable(onClick = { onSelect(index) })
+                    .clickable(
+                        onClick = { onSelect(index) },
+                        onClickLabel = "Select exercise ${item.name}",
+                    )
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
@@ -499,7 +508,7 @@ private fun Chip(
             .wrapContentSize()
             .clip(RoundedCornerShape(50))
             .background(background)
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick, onClickLabel = label)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
@@ -608,13 +617,13 @@ private fun CoachHud(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clickable(onClick = onToggleExpanded)
+                .clickable(onClick = onToggleExpanded, onClickLabel = "Toggle live controls")
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "LIVE CONTROLS",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = colors.textSecondary,
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -797,7 +806,7 @@ private fun TeammateTicker() {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = "SQUAD LIVE",
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.titleSmall,
             color = colors.textSecondary,
         )
         fresh.forEach { teammate ->
@@ -812,7 +821,7 @@ private fun TeammateTicker() {
                     append(teammate.reps)
                     if (teammate.isPr) append(" PR")
                 },
-                style = MaterialTheme.typography.bodyMedium,
+                style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 20.sp),
                 color = if (teammate.isPr) colors.solarGold else colors.textPrimary,
             )
         }
@@ -833,7 +842,7 @@ private fun TempoBars(phase: RepPhase, tempoLabel: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "LIVE TEMPO",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = colors.textSecondary,
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -910,7 +919,7 @@ private fun DepthGauge(romPercent: Float, angle: Float?, targetAngle: Float) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "DEPTH",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = colors.textSecondary,
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -986,21 +995,21 @@ private fun CompactStepper(
                 color = colors.textPrimary,
             )
         }
-        StepperButton(symbol = "-", onClick = onDecrease)
-        StepperButton(symbol = "+", onClick = onIncrease)
+        StepperButton(symbol = "-", label = "Decrease $label", onClick = onDecrease)
+        StepperButton(symbol = "+", label = "Increase $label", onClick = onIncrease)
     }
 }
 
 @Composable
-private fun StepperButton(symbol: String, onClick: () -> Unit) {
+private fun StepperButton(symbol: String, label: String, onClick: () -> Unit) {
     val colors = LocalPhoenixColors.current
 
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(colors.elevated)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick, onClickLabel = label),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1043,7 +1052,7 @@ private fun MusicChip(
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
                     .clip(RoundedCornerShape(50))
-                    .clickable(onClick = onOpenSettings)
+                    .clickable(onClick = onOpenSettings, onClickLabel = "Enable music controls")
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         } else {
@@ -1071,7 +1080,7 @@ private fun MusicChip(
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
                     .clip(RoundedCornerShape(50))
-                    .clickable(onClick = onToggle)
+                    .clickable(onClick = onToggle, onClickLabel = "Play or pause music")
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
             Text(
@@ -1082,7 +1091,7 @@ private fun MusicChip(
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
                     .clip(RoundedCornerShape(50))
-                    .clickable(onClick = onNext)
+                    .clickable(onClick = onNext, onClickLabel = "Next track")
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
@@ -1109,7 +1118,7 @@ private fun RestOverlay(
     ) {
         Text(
             text = "REST",
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleSmall,
             color = colors.emberOrange,
         )
         Text(
@@ -1219,8 +1228,8 @@ private fun RestStepper(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StepperButton(symbol = "-", onClick = onDecrease)
-            StepperButton(symbol = "+", onClick = onIncrease)
+            StepperButton(symbol = "-", label = "Decrease $label", onClick = onDecrease)
+            StepperButton(symbol = "+", label = "Increase $label", onClick = onIncrease)
         }
     }
 }
@@ -1243,7 +1252,7 @@ private fun RecapOverlay(
     ) {
         Text(
             text = "SESSION RECAP",
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleSmall,
             color = colors.emberOrange,
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -1287,7 +1296,7 @@ private fun RecapOverlay(
         Spacer(modifier = Modifier.height(22.dp))
         Text(
             text = "SQUAD SHARE PREVIEW",
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.titleSmall,
             color = colors.textSecondary,
         )
         Spacer(modifier = Modifier.height(6.dp))

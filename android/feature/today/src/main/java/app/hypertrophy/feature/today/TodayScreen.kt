@@ -39,6 +39,7 @@ import app.hypertrophy.core.data.catalog.ExerciseCatalog
 import app.hypertrophy.core.data.local.ChallengeEntity
 import app.hypertrophy.core.data.local.ScheduledWorkoutEntity
 import app.hypertrophy.core.data.squad.TeammateSetProgress
+import app.hypertrophy.core.designsystem.component.PhoenixSharedKeys
 import app.hypertrophy.core.designsystem.component.sharedFireElement
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
@@ -112,7 +113,7 @@ fun TodayScreen(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = "${state.streakDays}",
-                    style = PhoenixMonoTextStyle.copy(fontSize = 26.sp, lineHeight = 28.sp),
+                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = 26.sp, lineHeight = 28.sp),
                     color = colors.solarGold,
                 )
                 Text(
@@ -152,14 +153,17 @@ fun TodayScreen(
 
         Spacer(modifier = Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { customizing = !customizing }) {
+            TextButton(
+                onClick = { customizing = !customizing },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(
                     text = if (customizing) "Done customizing" else "Customize cards",
                     color = colors.solarGold,
                 )
             }
             if (layout.collapsed.isNotEmpty()) {
-                TextButton(onClick = onExpandAll) {
+                TextButton(onClick = onExpandAll, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Expand all cards", color = colors.textSecondary)
                 }
             }
@@ -177,7 +181,10 @@ fun TodayScreen(
             }
         }
 
-        TextButton(onClick = onOpenQuickWorkout) {
+        TextButton(
+            onClick = onOpenQuickWorkout,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
             Text("Start quick workout", color = colors.solarGold)
         }
     }
@@ -192,7 +199,7 @@ private fun TodayCardShell(
 ) {
     val colors = LocalPhoenixColors.current
     val morphModifier = if (card == TodayCard.TODAYS_PLAN) {
-        Modifier.sharedFireElement("today-plan-to-workout")
+        Modifier.sharedFireElement(PhoenixSharedKeys.PLAN_TO_WORKOUT)
     } else {
         Modifier
     }
@@ -217,12 +224,12 @@ private fun TodayCardShell(
             Text(
                 text = cardTitle(card),
                 modifier = Modifier.weight(1f),
-                style = PhoenixMonoTextStyle.copy(fontSize = 13.sp, lineHeight = 15.sp),
+                style = MaterialTheme.typography.titleSmall,
                 color = colors.textSecondary,
             )
             Text(
                 text = if (collapsed) "SHOW" else "HIDE",
-                style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 13.sp),
+                style = MaterialTheme.typography.labelMedium,
                 color = colors.solarGold,
             )
         }
@@ -257,7 +264,10 @@ private fun PlanCard(
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textPrimary,
         )
-        TextButton(onClick = onOpenQuickWorkout) {
+        TextButton(
+            onClick = onOpenQuickWorkout,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
             Text("Start quick workout", color = colors.solarGold)
         }
     } else {
@@ -296,7 +306,7 @@ private fun ScheduleRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = scheduled.title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
             )
             Text(
@@ -317,7 +327,10 @@ private fun ScheduleRow(
                 color = if (scheduled.isCompleted) colors.solarGold else colors.textSecondary,
             )
         } else {
-            TextButton(onClick = { onStartWorkout(scheduled.id) }) {
+            TextButton(
+                onClick = { onStartWorkout(scheduled.id) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text("Start", color = colors.solarGold)
             }
         }
@@ -357,7 +370,7 @@ private fun SquadTickerCard(progress: Map<String, TeammateSetProgress>) {
                 append(set.reps)
                 if (set.isPr) append(" PR")
             },
-            style = MaterialTheme.typography.bodyMedium,
+            style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 20.sp),
             color = if (set.isPr) colors.solarGold else colors.textPrimary,
         )
     }
@@ -492,8 +505,12 @@ private fun DashboardCustomizeRow(
             color = if (visible) colors.textPrimary else colors.textSecondary,
             modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onMoveUp) { Text("Up", color = colors.textSecondary) }
-        TextButton(onClick = onMoveDown) { Text("Down", color = colors.textSecondary) }
+        TextButton(onClick = onMoveUp, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("Up", color = colors.textSecondary)
+        }
+        TextButton(onClick = onMoveDown, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("Down", color = colors.textSecondary)
+        }
         Switch(checked = visible, onCheckedChange = onToggle)
     }
 }

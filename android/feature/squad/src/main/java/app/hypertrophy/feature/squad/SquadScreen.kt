@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -111,7 +112,7 @@ fun SquadScreen(
         ) {
             Text(
                 text = "CREATE OR JOIN",
-                style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 13.sp),
+                style = MaterialTheme.typography.titleSmall,
                 color = colors.textSecondary,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -177,7 +178,10 @@ fun SquadScreen(
                         )
                     }
                 }
-                TextButton(onClick = { onSelectSquad(squad.id) }) {
+                TextButton(
+                    onClick = { onSelectSquad(squad.id) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(
                         text = if (selected) "Open" else "Connect",
                         color = colors.solarGold,
@@ -337,7 +341,7 @@ private fun HostLobbyCard(
 
         Text(
             text = if (session.isHost) "YOUR LOBBY" else "HOSTED BY ${session.hostUserId.ifBlank { "TEAMMATE" }}",
-            style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 13.sp),
+            style = MaterialTheme.typography.labelMedium,
             color = if (session.isHost) colors.solarGold else colors.textSecondary,
         )
         session.queue.forEach { exercise ->
@@ -362,7 +366,7 @@ private fun HostLobbyCard(
         }
         Text(
             text = "Rest ${session.restSeconds}s between sets",
-            style = MaterialTheme.typography.labelSmall,
+            style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 16.sp),
             color = colors.textSecondary,
         )
         when {
@@ -431,7 +435,7 @@ private fun SectionTitle(text: String) {
     val colors = LocalPhoenixColors.current
     Text(
         text = text.uppercase(Locale.US),
-        style = PhoenixMonoTextStyle.copy(fontSize = 12.sp, lineHeight = 14.sp),
+        style = MaterialTheme.typography.titleSmall,
         color = colors.textSecondary,
     )
 }

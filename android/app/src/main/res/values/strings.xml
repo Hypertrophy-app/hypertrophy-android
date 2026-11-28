@@ -5,4 +5,15 @@
     <string name="home_ready">READY</string>
     <string name="home_start_workout">Start workout</string>
     <string name="home_streak_label">Day streak</string>
+    <string name="home_streak_goal">of %1$d-day goal</string>
+    <string name="home_streak_content_description">Current consistency streak: %1$d days</string>
+    <string name="nav_today">Today</string>
+    <string name="nav_workouts">Workouts</string>
+    <string name="nav_squad">Squad</string>
+    <string name="nav_you">You</string>
+    <string name="nav_start">Start a workout</string>
+    <string name="nav_dismiss_start_menu">Dismiss start menu</string>
+    <string name="nav_start_scheduled">Start Scheduled</string>
+    <string name="nav_quick_workout">Quick Workout</string>
+    <string name="nav_host_join_squad">Host/Join Squad Session</string>
 </resources>

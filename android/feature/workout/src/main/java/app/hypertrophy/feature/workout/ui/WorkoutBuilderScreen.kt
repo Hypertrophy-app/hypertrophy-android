@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +53,8 @@ import app.hypertrophy.core.data.local.ScheduledWorkoutEntity
 import app.hypertrophy.core.data.local.WorkoutTemplateEntity
 import app.hypertrophy.core.data.plan.WorkoutPlanCodec
 import app.hypertrophy.core.designsystem.component.PhoenixIgnitionButton
+import app.hypertrophy.core.designsystem.component.PhoenixSharedKeys
+import app.hypertrophy.core.designsystem.component.sharedFireElement
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
 import app.hypertrophy.feature.workout.BuilderExercise
@@ -223,6 +228,7 @@ fun WorkoutBuilderScreen(
                     AssistChip(
                         onClick = { activeMuscle = null; onMuscleFilter(null) },
                         label = { Text("All muscles") },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
                 items(ExerciseCatalog.muscleGroups) { muscle ->
@@ -232,6 +238,7 @@ fun WorkoutBuilderScreen(
                             onMuscleFilter(activeMuscle)
                         },
                         label = { Text(muscle.replace('_', ' ')) },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
             }
@@ -243,6 +250,7 @@ fun WorkoutBuilderScreen(
                     AssistChip(
                         onClick = { activeEquipment = null; onEquipmentFilter(null) },
                         label = { Text("Any equipment") },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
                 items(ExerciseCatalog.equipmentTypes) { equipment ->
@@ -252,6 +260,7 @@ fun WorkoutBuilderScreen(
                             onEquipmentFilter(activeEquipment)
                         },
                         label = { Text(equipment) },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
             }
@@ -286,10 +295,10 @@ private fun RescheduleBanner(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onShiftWeek) {
+                TextButton(onClick = onShiftWeek, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Shift Week +1 Day", color = colors.emberOrange)
                 }
-                TextButton(onClick = onMergeToday) {
+                TextButton(onClick = onMergeToday, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Merge Key Compound Lifts Today", color = colors.solarGold)
                 }
             }
@@ -311,7 +320,7 @@ private fun WeeklyStrip(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = "THIS WEEK",
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleSmall,
             color = colors.emberOrange,
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -334,7 +343,10 @@ private fun WeeklyStrip(
                     modifier = Modifier
                         .width(92.dp)
                         .height(108.dp)
-                        .clickable { onScheduleDay(day.toEpochDay()) },
+                        .clickable(
+                            onClick = { onScheduleDay(day.toEpochDay()) },
+                            onClickLabel = "Plan workout for $day",
+                        ),
                 ) {
                     Column(
                         modifier = Modifier
@@ -358,7 +370,7 @@ private fun WeeklyStrip(
                                 isRest -> "Rest"
                                 else -> primary.title
                             },
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 15.sp),
                             color = if (isRest) colors.solarGold else colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -397,7 +409,7 @@ private fun TemplatesSection(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = "TEMPLATES",
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleSmall,
             color = colors.emberOrange,
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -424,13 +436,22 @@ private fun TemplatesSection(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TextButton(onClick = { onLoad(template.id) }) {
+                            TextButton(
+                                onClick = { onLoad(template.id) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
                                 Text("LOAD", color = colors.solarGold)
                             }
-                            TextButton(onClick = { onStart(template.id) }) {
+                            TextButton(
+                                onClick = { onStart(template.id) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
                                 Text("START", color = colors.emberOrange)
                             }
-                            TextButton(onClick = { onDelete(template.id) }) {
+                            TextButton(
+                                onClick = { onDelete(template.id) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
                                 Text("DELETE", color = colors.formErrorCrimson)
                             }
                         }
@@ -457,16 +478,19 @@ private fun BuilderSection(
     onSubstitute: (ExerciseEntity) -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier.sharedFireElement(PhoenixSharedKeys.PLAN_TO_WORKOUT),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = if (isEditingTemplate) "EDITING TEMPLATE" else "DRAFT SESSION",
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleSmall,
                 color = colors.emberOrange,
                 modifier = Modifier.weight(1f),
             )
             if (builder.isNotEmpty() || draftTitle.isNotBlank()) {
-                TextButton(onClick = onNewDraft) {
+                TextButton(onClick = onNewDraft, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("NEW", color = colors.textSecondary)
                 }
             }
@@ -538,7 +562,7 @@ private fun ExerciseRow(
         colors = CardDefaults.cardColors(containerColor = colors.surface),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick, onClickLabel = "View ${exercise.name}"),
     ) {
         Row(
             modifier = Modifier
@@ -554,7 +578,7 @@ private fun ExerciseRow(
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
-            TextButton(onClick = onAdd) {
+            TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Add", color = colors.emberOrange)
             }
         }
@@ -597,12 +621,13 @@ private fun BuilderCard(
                     it.toDoubleOrNull()?.let(onWeight)
                 },
                 label = { Text("Target kg") },
+                textStyle = PhoenixMonoTextStyle.copy(fontSize = 16.sp, lineHeight = 20.sp),
                 modifier = Modifier.fillMaxWidth(),
             )
-            TextButton(onClick = onSubstitute) {
+            TextButton(onClick = onSubstitute, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("1-Tap Substitute", color = colors.emberOrange)
             }
-            TextButton(onClick = onRemove) {
+            TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Remove", color = colors.formErrorCrimson)
             }
         }
@@ -617,7 +642,9 @@ private fun StepperRow(label: String, value: Int, onChange: (Int) -> Unit) {
         Spacer(modifier = Modifier.weight(1f))
         IconButton(
             onClick = { onChange(value - 1) },
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = "Decrease $label" },
         ) {
             Text(
                 text = "\u2212",
