@@ -21,6 +21,7 @@ import app.hypertrophy.core.kinematics.ExerciseRecognitionSession
 import app.hypertrophy.core.kinematics.ExerciseStateMachine
 import app.hypertrophy.core.kinematics.FormCue
 import app.hypertrophy.core.kinematics.FormFaultDetector
+import app.hypertrophy.core.kinematics.FormScoreTracker
 import app.hypertrophy.core.kinematics.PoseFrame
 import app.hypertrophy.core.kinematics.RepPhase
 import app.hypertrophy.core.kinematics.SquatAnalyzer
@@ -125,8 +126,7 @@ class CoachViewModel @Inject constructor(
 
     private var formCue: FormCue? = null
     private var cueClearJob: Job? = null
-    private var formScore = 100
-    private var cueCount = 0
+    private val formScoreTracker = FormScoreTracker()
 
     private val repTempos = mutableListOf<TempoSnapshot>()
     private val sessionTempos = mutableListOf<TempoSnapshot>()
@@ -230,13 +230,13 @@ class CoachViewModel @Inject constructor(
             )
             if (cue != null) {
                 formCue = cue
-                cueCount++
-                formScore = (formScore - 5).coerceAtLeast(0)
+                formScoreTracker.onCue()
                 voiceCoach.announce(cue.message)
                 scheduleCueClear()
             }
 
             update.completedRep?.let { rep ->
+                formScoreTracker.onRep(rep.valid)
                 repTempos += rep.tempo
                 sessionTempos += rep.tempo
                 setRomSum += rep.romPercent
@@ -259,7 +259,7 @@ class CoachViewModel @Inject constructor(
                     targetAngle = analyzer.bottomAngle,
                     tempoLabel = completed?.tempo?.label() ?: it.tempoLabel,
                     formCue = formCue,
-                    formScore = formScore,
+                    formScore = formScoreTracker.score,
                     cameraAim = aim,
                 )
             }
@@ -572,6 +572,7 @@ class CoachViewModel @Inject constructor(
         restDetector = AutoSetRestDetector()
         cameraAssistant.reset()
         recognition.reset()
+        formScoreTracker.reset()
         repTempos.clear()
         setRomSum = 0f
         setRomCount = 0
@@ -599,6 +600,7 @@ class CoachViewModel @Inject constructor(
                 angle = null,
                 targetAngle = analyzer.bottomAngle,
                 formCue = null,
+                formScore = formScoreTracker.score,
                 detectedKind = null,
                 detectedPattern = null,
             )
@@ -619,6 +621,7 @@ class CoachViewModel @Inject constructor(
         restDetector = AutoSetRestDetector()
         cameraAssistant.reset()
         recognition.reset()
+        formScoreTracker.reset()
         repTempos.clear()
         setRomSum = 0f
         setRomCount = 0
@@ -632,6 +635,7 @@ class CoachViewModel @Inject constructor(
                 angle = null,
                 targetAngle = analyzer.bottomAngle,
                 formCue = null,
+                formScore = formScoreTracker.score,
                 detectedKind = if (detected) kind else null,
                 detectedPattern = if (detected) pattern else null,
             )

@@ -26,6 +26,7 @@ class AutoSetRestDetector(
     private val restHoldMs: Long = 3_500L,
     private val driftThreshold: Float = 0.06f,
     private val neutralTorsoDegrees: Float = 22f,
+    private val minVisibility: Float = PoseMath.MIN_VISIBILITY,
 ) {
     var restProgress: Float = 0f
         private set
@@ -43,6 +44,15 @@ class AutoSetRestDetector(
      * @return the completion event on the frame the rest hold elapses, else null.
      */
     fun update(frame: PoseFrame, repsCompleted: Int): SetCompletedEvent? {
+        // A missing or low-confidence pose must never finish a set.
+        if (!frame.isComplete || PoseMath.averageVisibility(frame) <= minVisibility) {
+            anchorFrame = null
+            restStartedAtMs = null
+            restProgress = 0f
+            isResting = false
+            return null
+        }
+
         if (firstFrameAtMs == null) firstFrameAtMs = frame.timestampMillis
 
         if (fired || repsCompleted < 1) {
@@ -125,7 +135,7 @@ class AutoSetRestDetector(
     }
 
     private fun isNeutralPosture(frame: PoseFrame): Boolean {
-        if (frame.landmarks.size < PoseLandmarks.COUNT) return true
+        if (!frame.isComplete) return false
 
         val inclination = PoseMath.torsoInclination(
             leftShoulder = frame.landmark(PoseLandmarks.LEFT_SHOULDER),

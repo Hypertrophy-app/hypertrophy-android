@@ -1,6 +1,7 @@
 package app.hypertrophy.core.kinematics
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -128,6 +129,24 @@ class AutoSetRestDetectorTest {
 
         assertNotNull(event)
         assertEquals(3, event!!.reps)
+    }
+
+    @Test
+    fun incompleteAndLowVisibilityFramesNeverCompleteASet() {
+        val detector = AutoSetRestDetector()
+
+        for (timestamp in 0L..6_000L step 250L) {
+            val incomplete = neutral(timestamp).copy(landmarks = neutral(timestamp).landmarks.take(12))
+            assertNull(detector.update(incomplete, repsCompleted = 5))
+        }
+        assertFalse(detector.isResting)
+
+        for (timestamp in 7_000L..13_000L step 250L) {
+            val dim = SyntheticPose.frame(timestampMillis = timestamp, visibility = 0.4f)
+            assertNull(detector.update(dim, repsCompleted = 5))
+        }
+        assertFalse(detector.isResting)
+        assertEquals(0f, detector.restProgress, 0.001f)
     }
 
     private fun neutral(timestamp: Long): PoseFrame =

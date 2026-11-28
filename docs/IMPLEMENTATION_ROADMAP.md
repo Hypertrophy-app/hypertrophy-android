@@ -238,3 +238,6 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
   side-aware features, confidence stability, continuous reclassification, and explicit unknown
   handling. Auto-detect no longer stops after the first rep, and incomplete frames can no longer
   auto-complete a set. Full Android unit tests pass.
+- 2026-11-28: camera assistant now gives actionable distance, angle, clipping, and lock-loss
+  guidance. Set completion rejects incomplete and low-visibility frames, and the live form score
+  recovers on clean full-depth reps. Full Android unit tests pass.
