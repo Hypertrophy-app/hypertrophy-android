@@ -12,6 +12,7 @@ import app.hypertrophy.core.data.plan.TempoTarget
 import app.hypertrophy.core.data.plan.WorkoutPlanCodec
 import app.hypertrophy.core.data.sync.SessionOutboxBuilder
 import app.hypertrophy.core.data.sync.SessionSetInput
+import app.hypertrophy.core.data.sync.SyncScheduler
 import app.hypertrophy.core.kinematics.AutoSetRestDetector
 import app.hypertrophy.core.kinematics.BiomechanicalAnalyzer
 import app.hypertrophy.core.kinematics.CameraAim
@@ -128,6 +129,7 @@ class CoachViewModel @Inject constructor(
     private val historyStore: SessionHistoryStore,
     private val workoutDao: WorkoutDao,
     private val trainingDao: TrainingDao,
+    private val syncScheduler: SyncScheduler,
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
     private val lock = Any()
@@ -458,6 +460,8 @@ class CoachViewModel @Inject constructor(
             }
 
             val now = System.currentTimeMillis()
+            val startedAt = sessionStartedAtMs.takeIf { it > 0L } ?: now
+            val durationSeconds = ((now - startedAt) / 1_000L).coerceAtLeast(0L)
             var newPr = false
             SessionSummaryBuilder.byExercise(sets).forEach { summary ->
                 val previous = workoutDao.findPersonalRecord(userId, summary.exerciseId)
@@ -503,8 +507,9 @@ class CoachViewModel @Inject constructor(
                 userId = userId,
                 sessionId = UUID.randomUUID().toString(),
                 title = workoutTitle,
-                startedAt = sessionStartedAtMs.takeIf { it > 0L } ?: now,
+                startedAt = startedAt,
                 endedAt = now,
+                durationSeconds = durationSeconds,
                 sets = sets.map {
                     SessionSetInput(
                         exerciseId = it.exerciseId,
@@ -519,9 +524,9 @@ class CoachViewModel @Inject constructor(
                 aiRecapText = recap.shareText,
                 createdAt = now,
             )
-            workoutDao.upsertSession(built.session)
-            workoutDao.enqueueOutbox(built.outboxEntry)
+            workoutDao.saveCompletedSession(built.session, built.outboxEntry)
             scheduledWorkoutId?.let { trainingDao.markScheduledCompleted(it, userId) }
+            syncScheduler.syncNow()
 
             _state.update {
                 it.copy(

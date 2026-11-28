@@ -32,6 +32,7 @@ const sessionPayloadSchema = z.object({
   startedAt: z.number().int().positive(),
   completedAt: z.number().int().positive().optional(),
   endedAt: z.number().int().positive().optional(),
+  durationSeconds: z.number().int().nonnegative().max(604800).default(0),
   sets: z.array(setSchema).min(1).max(200),
 });
 
@@ -230,6 +231,7 @@ apiRoutes.post("/sync", async (c) => {
             title: session.title,
             startedAt: session.startedAt,
             endedAt,
+            durationSeconds: session.durationSeconds,
             totalVolumeKg,
             setsJson: JSON.stringify(session.sets),
             createdAt: now,
@@ -240,6 +242,7 @@ apiRoutes.post("/sync", async (c) => {
               title: session.title,
               startedAt: session.startedAt,
               endedAt,
+              durationSeconds: session.durationSeconds,
               totalVolumeKg,
               setsJson: JSON.stringify(session.sets),
             },

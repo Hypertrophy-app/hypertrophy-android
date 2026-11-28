@@ -40,6 +40,7 @@ data class SyncSessionPayload(
     val title: String,
     val startedAt: Long,
     val endedAt: Long,
+    val durationSeconds: Long,
     val sets: List<SyncSetPayload>,
     val squadId: String? = null,
 )
@@ -77,6 +78,7 @@ object SessionOutboxBuilder {
         title: String,
         startedAt: Long,
         endedAt: Long,
+        durationSeconds: Long,
         sets: List<SessionSetInput>,
         avgFormScore: Double?,
         aiRecapText: String?,
@@ -85,6 +87,9 @@ object SessionOutboxBuilder {
     ): BuiltSession {
         require(sets.isNotEmpty()) { "a session needs at least one set" }
         require(endedAt >= startedAt) { "endedAt must not precede startedAt" }
+        require(durationSeconds in 0..((endedAt - startedAt) / 1_000L)) {
+            "durationSeconds must be a non-negative span within the session timeline"
+        }
 
         val totalVolume = sets.sumOf { it.reps * it.weightKg }
         val localRecords = sets.map {
@@ -102,6 +107,7 @@ object SessionOutboxBuilder {
             title = title.take(120),
             startedAt = startedAt,
             endedAt = endedAt,
+            durationSeconds = durationSeconds,
             sets = sets.mapIndexed { index, set ->
                 SyncSetPayload(
                     exerciseId = set.exerciseId,
@@ -120,6 +126,7 @@ object SessionOutboxBuilder {
             title = title.take(120),
             startedAt = startedAt,
             endedAt = endedAt,
+            durationSeconds = durationSeconds,
             totalVolumeKg = totalVolume,
             avgFormScore = avgFormScore,
             aiRecapText = aiRecapText,

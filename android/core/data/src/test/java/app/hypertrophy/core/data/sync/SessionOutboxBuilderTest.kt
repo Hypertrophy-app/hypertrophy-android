@@ -24,6 +24,7 @@ class SessionOutboxBuilderTest {
             title = "Back Squat",
             startedAt = now - 3_600_000L,
             endedAt = now,
+            durationSeconds = 3_600L,
             sets = sets(),
             avgFormScore = 95.0,
             aiRecapText = "Solid session.",
@@ -34,6 +35,7 @@ class SessionOutboxBuilderTest {
         assertEquals(14 * 100.0, built.session.totalVolumeKg, 0.001)
         assertEquals(now - 3_600_000L, built.session.startedAt)
         assertEquals(now, built.session.endedAt)
+        assertEquals(3_600L, built.session.durationSeconds)
         assertEquals(95.0, built.session.avgFormScore!!, 0.001)
         assertTrue(built.session.setsJson.contains("tempoLabel"))
     }
@@ -47,6 +49,7 @@ class SessionOutboxBuilderTest {
             title = "Back Squat",
             startedAt = now,
             endedAt = now,
+            durationSeconds = 0L,
             sets = sets(),
             avgFormScore = null,
             aiRecapText = null,
@@ -71,6 +74,7 @@ class SessionOutboxBuilderTest {
             title = "Back Squat",
             startedAt = now,
             endedAt = now + 1_000L,
+            durationSeconds = 1L,
             sets = sets(),
             avgFormScore = null,
             aiRecapText = null,
@@ -84,6 +88,7 @@ class SessionOutboxBuilderTest {
         assertEquals("Back Squat", payload.getString("title"))
         assertTrue(payload.getLong("startedAt") > 0L)
         assertTrue(payload.getLong("endedAt") > 0L)
+        assertEquals(1L, payload.getLong("durationSeconds"))
 
         val syncSets = payload.getJSONArray("sets")
         assertEquals(2, syncSets.length())
@@ -104,6 +109,7 @@ class SessionOutboxBuilderTest {
             title = "Back Squat",
             startedAt = now,
             endedAt = now,
+            durationSeconds = 0L,
             sets = sets(),
             avgFormScore = null,
             aiRecapText = null,
@@ -126,6 +132,7 @@ class SessionOutboxBuilderTest {
             title = "x".repeat(300),
             startedAt = now,
             endedAt = now,
+            durationSeconds = 0L,
             sets = sets(),
             avgFormScore = null,
             aiRecapText = null,
@@ -144,6 +151,7 @@ class SessionOutboxBuilderTest {
                 title = "Back Squat",
                 startedAt = now,
                 endedAt = now,
+                durationSeconds = 0L,
                 sets = emptyList(),
                 avgFormScore = null,
                 aiRecapText = null,
@@ -161,6 +169,25 @@ class SessionOutboxBuilderTest {
                 title = "Back Squat",
                 startedAt = now,
                 endedAt = now - 1,
+                durationSeconds = 0L,
+                sets = sets(),
+                avgFormScore = null,
+                aiRecapText = null,
+                createdAt = now,
+            )
+        }
+    }
+
+    @Test
+    fun impossibleDurationIsRejected() {
+        assertThrows(IllegalArgumentException::class.java) {
+            SessionOutboxBuilder.build(
+                userId = "user-1",
+                sessionId = UUID.randomUUID().toString(),
+                title = "Back Squat",
+                startedAt = now,
+                endedAt = now + 1_000L,
+                durationSeconds = 2L,
                 sets = sets(),
                 avgFormScore = null,
                 aiRecapText = null,
@@ -177,6 +204,7 @@ class SessionOutboxBuilderTest {
             title = "Back Squat",
             startedAt = now,
             endedAt = now + 5,
+            durationSeconds = 0L,
             sets = sets(),
             avgFormScore = 90.0,
             aiRecapText = "text",

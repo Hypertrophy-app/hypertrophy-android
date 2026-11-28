@@ -19,6 +19,7 @@ data class WorkoutSessionEntity(
     val title: String,
     @ColumnInfo(name = "started_at") val startedAt: Long,
     @ColumnInfo(name = "ended_at") val endedAt: Long,
+    @ColumnInfo(name = "duration_seconds") val durationSeconds: Long = 0L,
     @ColumnInfo(name = "total_volume_kg") val totalVolumeKg: Double,
     @ColumnInfo(name = "avg_form_score") val avgFormScore: Double? = null,
     @ColumnInfo(name = "ai_recap_text") val aiRecapText: String? = null,

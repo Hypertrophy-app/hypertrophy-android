@@ -17,7 +17,7 @@ import androidx.room.RoomDatabase
         SyncOutboxEntity::class,
         ScheduledWorkoutEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class HypertrophyDatabase : RoomDatabase() {

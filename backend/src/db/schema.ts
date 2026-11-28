@@ -80,6 +80,7 @@ export const workoutSessions = sqliteTable(
     title: text("title").notNull(),
     startedAt: integer("started_at").notNull(),
     endedAt: integer("ended_at").notNull(),
+    durationSeconds: integer("duration_seconds").notNull().default(0),
     totalVolumeKg: integer("total_volume_kg").notNull().default(0),
     avgFormScore: integer("avg_form_score"),
     aiRecapText: text("ai_recap_text"),

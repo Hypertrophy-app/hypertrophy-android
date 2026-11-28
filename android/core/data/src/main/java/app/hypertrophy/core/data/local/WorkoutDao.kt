@@ -6,6 +6,7 @@ import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /** A personal record joined with the display name and muscle of its exercise. */
@@ -113,6 +114,19 @@ interface WorkoutDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun enqueueOutbox(entry: SyncOutboxEntity)
+
+    /**
+     * A session and its sync intent are one fact. If either insert fails, Room
+     * rolls both back so a completed workout can never be lost to a half-write.
+     */
+    @Transaction
+    suspend fun saveCompletedSession(
+        session: WorkoutSessionEntity,
+        outboxEntry: SyncOutboxEntity,
+    ) {
+        upsertSession(session)
+        enqueueOutbox(outboxEntry)
+    }
 
     @Query(
         "SELECT * FROM sync_outbox WHERE user_id = :userId AND synced_at IS NULL " +
