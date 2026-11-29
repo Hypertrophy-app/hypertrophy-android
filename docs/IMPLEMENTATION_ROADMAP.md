@@ -426,5 +426,6 @@ matching `compileSdk = 37`, Gradle `9.6.0`, AGP `9.4.0`, and JVM target `21`.
   the Android baseline moved to compileSdk/targetSdk 37, Gradle 9.6.0, AGP 9.4.0, and JVM target 21,
   and 12 locally generated GLB assets were bundled. Final verification passed: Android unit tests,
   `assembleDebug`, `npx tsc --noEmit`, and `npx wrangler deploy --dry-run` exited 0. All 12 models
-  were verified inside the debug APK. Remaining Phase 6 items are reminders, Health Connect reads,
-  two-way sync, calendar expansion, and the host preset editor. See `docs/PHASE_6_STATUS.md`.
+  were verified inside the debug APK. Manual device visual sign-off is pending with the prepared APK
+  recorded in `docs/PHASE_6_STATUS.md`. Remaining Phase 6 items are reminders, Health Connect reads,
+  two-way sync, calendar expansion, and the host preset editor.

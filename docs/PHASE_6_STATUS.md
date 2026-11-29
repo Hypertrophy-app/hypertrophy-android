@@ -4,6 +4,25 @@ Phase 6 is in progress. This document tracks the first slice, a real local 3D ex
 and the remaining Quality of Life items. Phase 5 is closed and documented in
 `docs/PHASE_5_STATUS.md`.
 
+## Current status
+
+The 3D slice is code-complete and verification-protocol-complete, but it is not visually signed off
+until the prepared APK has been opened on a physical device. Manual device verification is pending.
+
+Prepared APK:
+
+- Path: `D:\hypertrophy-android\hypertrophy-android\android\app\build\outputs\apk\debug\app-debug.apk`
+- SHA-256: `EDCE31896A1F812B7B198807F73B14A1FAE3E8DDC929E6BFBE0256EE2F477028`
+- ADB: `C:\Users\balaj\AppData\Local\Android\Sdk\platform-tools\adb.exe`
+
+No device was attached when this status was recorded. Connect the phone with USB debugging enabled
+and accept the authorization prompt, then install with:
+
+```powershell
+& "C:\Users\balaj\AppData\Local\Android\Sdk\platform-tools\adb.exe" devices -l
+& "C:\Users\balaj\AppData\Local\Android\Sdk\platform-tools\adb.exe" install -r "D:\hypertrophy-android\hypertrophy-android\android\app\build\outputs\apk\debug\app-debug.apk"
+```
+
 ## Scope of the 3D slice
 
 - Replace the 2D Compose placeholder in `ExerciseFormViewer.kt` with SceneView `4.76.0`.
@@ -42,6 +61,9 @@ and the remaining Quality of Life items. Phase 5 is closed and documented in
    fallback.
 6. `.\gradlew.bat testDebugUnitTest` and `.\gradlew.bat assembleDebug` exit with code `0` using JDK
    21.
+7. Manual visual sign-off remains pending: open the prepared APK on a physical device, confirm the
+   model renders and animates, exercise both themes, and verify speed, highlight, retry, reset,
+   orbit, and pinch zoom.
 
 ## Remaining Phase 6 work
 
@@ -64,3 +86,5 @@ and the remaining Quality of Life items. Phase 5 is closed and documented in
   confirmed inside `app-debug.apk` under `assets/models/`.
 - 2026-11-29: `npx tsc --noEmit` and `npx wrangler deploy --dry-run` exited `0` from `backend`. No
   backend change or redeploy was needed for this slice.
+- 2026-11-29: manual device handoff recorded. `adb devices -l` showed no attached device. The debug
+  APK and its SHA-256 are recorded above; visual sign-off is still pending.
