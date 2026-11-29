@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, notInArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -7,16 +7,27 @@ import {
   battles,
   challenges,
   groupGoals,
+  squadActivities,
   squadMembers,
   squads,
   syncOutbox,
   users,
+  workoutInvitations,
   workoutSessions,
 } from "../db/schema";
 import type { Env } from "../env";
 import { buildGamificationSnapshot, isoWeekKey, isoWeekRange } from "../gamification";
 import { buildMilestoneCards } from "../milestones";
 import type { AuthVariables } from "../middleware/auth";
+import {
+  activityId,
+  buildActivityDraft,
+  formatInvitationActivity,
+  formatNamedActivity,
+  formatWorkoutActivity,
+  isOpenInvitation,
+  normalizeInvitationStatus,
+} from "../social";
 
 type AppEnv = { Bindings: Env; Variables: AuthVariables };
 
@@ -87,6 +98,34 @@ const syncSchema = z.object({
   entries: z.array(outboxEntrySchema).min(1).max(100),
 });
 
+const privacySchema = z.object({
+  stealthMode: z.boolean(),
+  updatedAt: z.number().int().positive().optional(),
+});
+
+const workoutInvitationSchema = z
+  .object({
+    id: z.string().uuid(),
+    squadId: z.string().min(1).max(80),
+    toUserId: z.string().min(1).max(120),
+    title: z.string().trim().min(1).max(120),
+    note: z.string().trim().max(280).optional(),
+    exercisesJson: z.string().min(2).max(20_000),
+    createdAt: z.number().int().positive(),
+    expiresAt: z.number().int().positive(),
+  })
+  .refine((value) => value.expiresAt > value.createdAt, {
+    message: "expiresAt must be after createdAt",
+    path: ["expiresAt"],
+  });
+
+const invitationResponseSchema = z.object({
+  id: z.string().uuid(),
+  invitationId: z.string().min(1).max(120),
+  response: z.enum(["accepted", "declined"]),
+  respondedAt: z.number().int().positive(),
+});
+
 const createSquadSchema = z.object({
   name: z.string().trim().min(2).max(60),
 });
@@ -136,6 +175,9 @@ apiRoutes.post("/sync", async (c) => {
   const parsedChallenges = new Map<string, z.infer<typeof challengePayloadSchema>>();
   const parsedGoals = new Map<string, z.infer<typeof groupGoalPayloadSchema>>();
   const parsedBattles = new Map<string, z.infer<typeof battlePayloadSchema>>();
+  const parsedPrivacy = new Map<string, z.infer<typeof privacySchema>>();
+  const parsedInvitations = new Map<string, z.infer<typeof workoutInvitationSchema>>();
+  const parsedResponses = new Map<string, z.infer<typeof invitationResponseSchema>>();
   for (const entry of entries) {
     if (entry.entityType === "workout_session") {
       const parsed = sessionPayloadSchema.safeParse(entry.payload);
@@ -165,6 +207,27 @@ apiRoutes.post("/sync", async (c) => {
         continue;
       }
       parsedBattles.set(entry.id, parsed.data);
+    } else if (entry.entityType === "privacy_settings") {
+      const parsed = privacySchema.safeParse(entry.payload);
+      if (!parsed.success) {
+        failed.push({ id: entry.id, error: "invalid_privacy_payload" });
+        continue;
+      }
+      parsedPrivacy.set(entry.id, parsed.data);
+    } else if (entry.entityType === "workout_invitation") {
+      const parsed = workoutInvitationSchema.safeParse(entry.payload);
+      if (!parsed.success) {
+        failed.push({ id: entry.id, error: "invalid_invitation_payload" });
+        continue;
+      }
+      parsedInvitations.set(entry.id, parsed.data);
+    } else if (entry.entityType === "invitation_response") {
+      const parsed = invitationResponseSchema.safeParse(entry.payload);
+      if (!parsed.success) {
+        failed.push({ id: entry.id, error: "invalid_invitation_response_payload" });
+        continue;
+      }
+      parsedResponses.set(entry.id, parsed.data);
     }
   }
 
@@ -177,6 +240,7 @@ apiRoutes.post("/sync", async (c) => {
         ...[...parsedChallenges.values()].map((challenge) => challenge.squadId),
         ...[...parsedGoals.values()].map((goal) => goal.squadId),
         ...[...parsedBattles.values()].map((battle) => battle.squadId),
+        ...[...parsedInvitations.values()].map((invitation) => invitation.squadId),
       ].filter((squadId): squadId is string => typeof squadId === "string" && squadId.length > 0),
     ),
   ];
@@ -204,7 +268,53 @@ apiRoutes.post("/sync", async (c) => {
     ...new Set([...parsedSessions.values()].map((session) => session.id)),
   ];
 
+  // Privacy is read from D1, never from the client, so stealth survives a
+  // reconnect and cannot be bypassed by a crafted socket frame.
+  const privacyByUser = new Map<string, boolean>();
+  const privacyUserIds = [
+    ...new Set([
+      userId,
+      ...[...parsedInvitations.values()].map((invitation) => invitation.toUserId),
+    ]),
+  ];
+  if (privacyUserIds.length > 0) {
+    const rows = await db
+      .select({ id: users.id, stealth: users.privacyStealthMode })
+      .from(users)
+      .where(inArray(users.id, privacyUserIds));
+    for (const row of rows) privacyByUser.set(row.id, row.stealth);
+  }
+  const isStealth = (id: string): boolean => privacyByUser.get(id) ?? false;
+
+  const existingInvitations = new Map<
+    string,
+    {
+      id: string;
+      squadId: string;
+      fromUserId: string;
+      toUserId: string;
+      title: string;
+      status: string;
+    }
+  >();
+  const invitationIds = [...new Set([...parsedResponses.values()].map((response) => response.invitationId))];
+  if (invitationIds.length > 0) {
+    const rows = await db
+      .select({
+        id: workoutInvitations.id,
+        squadId: workoutInvitations.squadId,
+        fromUserId: workoutInvitations.fromUserId,
+        toUserId: workoutInvitations.toUserId,
+        title: workoutInvitations.title,
+        status: workoutInvitations.status,
+      })
+      .from(workoutInvitations)
+      .where(inArray(workoutInvitations.id, invitationIds));
+    for (const row of rows) existingInvitations.set(row.id, row);
+  }
+
   const pendingCards: { squadId: string; userId: string; body: string }[] = [];
+  const activityDrafts: ReturnType<typeof buildActivityDraft>[] = [];
   if (memberSquadIds.size > 0) {
     // Milestone idempotency: a retried sync reuses the outbox entry id, so an
     // id that is already persisted means the cards were already emitted.
@@ -244,7 +354,7 @@ apiRoutes.post("/sync", async (c) => {
     const priorSetsJson = historyRows.map((row) => row.setsJson);
 
     const [userRow] = await db
-      .select({ displayName: users.displayName })
+      .select({ displayName: users.displayName, stealth: users.privacyStealthMode })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
@@ -264,6 +374,31 @@ apiRoutes.post("/sync", async (c) => {
       });
       for (const card of cards) {
         pendingCards.push({ squadId, userId: card.userId, body: card.body });
+      }
+      const privacyUpdate = [...parsedPrivacy.values()].at(-1);
+      const senderStealth = privacyUpdate ? privacyUpdate.stealthMode : isStealth(userId);
+      if (!senderStealth) {
+        const totalVolumeKg = session.sets.reduce(
+          (sum, set) => sum + set.reps * set.weightKg,
+          0,
+        );
+        activityDrafts.push(
+          buildActivityDraft({
+            entityId: session.id,
+            squadId,
+            userId,
+            type: "workout_session",
+            title: session.title,
+            body: formatWorkoutActivity({
+              displayName,
+              title: session.title,
+              totalVolumeKg,
+              setCount: session.sets.length,
+            }),
+            payload: { sessionId: session.id },
+            createdAt: now,
+          }),
+        );
       }
     }
   }
@@ -346,6 +481,20 @@ apiRoutes.post("/sync", async (c) => {
           })
           .onConflictDoNothing(),
       );
+      if (!isStealth(userId)) {
+        activityDrafts.push(
+          buildActivityDraft({
+            entityId: challenge.id,
+            squadId: challenge.squadId,
+            userId,
+            type: "challenge",
+            title: challenge.title,
+            body: formatNamedActivity(userId, "started a challenge", challenge.title),
+            payload: { challengeId: challenge.id },
+            createdAt: now,
+          }),
+        );
+      }
     } else if (entry.entityType === "group_goal") {
       const goal = parsedGoals.get(entry.id);
       if (!goal) continue;
@@ -369,6 +518,20 @@ apiRoutes.post("/sync", async (c) => {
           })
           .onConflictDoNothing(),
       );
+      if (!isStealth(userId)) {
+        activityDrafts.push(
+          buildActivityDraft({
+            entityId: goal.id,
+            squadId: goal.squadId,
+            userId,
+            type: "group_goal",
+            title: goal.title,
+            body: formatNamedActivity(userId, "started a group goal", goal.title),
+            payload: { goalId: goal.id },
+            createdAt: now,
+          }),
+        );
+      }
     } else if (entry.entityType === "battle") {
       const battle = parsedBattles.get(entry.id);
       if (!battle) continue;
@@ -396,9 +559,126 @@ apiRoutes.post("/sync", async (c) => {
           })
           .onConflictDoNothing(),
       );
+      if (!isStealth(userId)) {
+        activityDrafts.push(
+          buildActivityDraft({
+            entityId: battle.id,
+            squadId: battle.squadId,
+            userId,
+            type: "battle",
+            title: battle.metricType,
+            body: formatNamedActivity(userId, "challenged", battle.opponentId),
+            payload: { battleId: battle.id },
+            createdAt: now,
+          }),
+        );
+      }
+    } else if (entry.entityType === "privacy_settings") {
+      const privacy = parsedPrivacy.get(entry.id);
+      if (!privacy) continue;
+      statements.push(
+        db
+          .update(users)
+          .set({ privacyStealthMode: privacy.stealthMode, updatedAt: privacy.updatedAt ?? now })
+          .where(eq(users.id, userId)),
+      );
+    } else if (entry.entityType === "workout_invitation") {
+      const invitation = parsedInvitations.get(entry.id);
+      if (!invitation) continue;
+      if (
+        invitation.toUserId === userId ||
+        invitation.expiresAt <= now ||
+        !isMember(invitation.squadId, userId) ||
+        !isMember(invitation.squadId, invitation.toUserId)
+      ) {
+        failed.push({ id: entry.id, error: "invalid_invitation_participants" });
+        continue;
+      }
+      statements.push(
+        db
+          .insert(workoutInvitations)
+          .values({
+            id: invitation.id,
+            squadId: invitation.squadId,
+            fromUserId: userId,
+            toUserId: invitation.toUserId,
+            title: invitation.title,
+            note: invitation.note ?? null,
+            exercisesJson: invitation.exercisesJson,
+            status: "pending",
+            createdAt: invitation.createdAt,
+            expiresAt: invitation.expiresAt,
+          })
+          .onConflictDoNothing(),
+      );
+      if (!isStealth(invitation.toUserId)) {
+        activityDrafts.push(
+          buildActivityDraft({
+            entityId: invitation.id,
+            squadId: invitation.squadId,
+            userId,
+            type: "invitation",
+            title: invitation.title,
+            body: formatInvitationActivity(userId, invitation.title),
+            payload: { invitationId: invitation.id },
+            createdAt: now,
+          }),
+        );
+      }
+    } else if (entry.entityType === "invitation_response") {
+      const response = parsedResponses.get(entry.id);
+      if (!response) continue;
+      const invitation = existingInvitations.get(response.invitationId);
+      if (
+        !invitation ||
+        invitation.toUserId !== userId ||
+        !isOpenInvitation(invitation.status) ||
+        !isMember(invitation.squadId, userId)
+      ) {
+        failed.push({ id: entry.id, error: "invalid_invitation_response" });
+        continue;
+      }
+      statements.push(
+        db
+          .update(workoutInvitations)
+          .set({ status: response.response, respondedAt: response.respondedAt })
+          .where(eq(workoutInvitations.id, invitation.id)),
+      );
+      if (!isStealth(userId)) {
+        activityDrafts.push(
+          buildActivityDraft({
+            entityId: `response:${invitation.id}`,
+            squadId: invitation.squadId,
+            userId,
+            type: "invitation_response",
+            title: invitation.title,
+            body: formatInvitationActivity(userId, invitation.title, normalizeInvitationStatus(response.response)),
+            payload: { invitationId: invitation.id, status: response.response },
+            createdAt: response.respondedAt,
+          }),
+        );
+      }
     }
 
     synced.push(entry.id);
+  }
+
+  for (const draft of activityDrafts) {
+    statements.push(
+      db
+        .insert(squadActivities)
+        .values({
+          id: draft.id,
+          squadId: draft.squadId,
+          userId: draft.userId,
+          type: draft.type,
+          title: draft.title,
+          body: draft.body,
+          payloadJson: draft.payloadJson,
+          createdAt: draft.createdAt,
+        })
+        .onConflictDoNothing(),
+    );
   }
 
   if (statements.length > 0) {
@@ -430,7 +710,81 @@ apiRoutes.post("/sync", async (c) => {
     }
   }
 
+  // Activity events are best-effort realtime detail; the durable feed row is
+  // already written to D1, so a socket failure never loses the notification.
+  for (const draft of activityDrafts) {
+    try {
+      const stub = c.env.SQUAD_ROOM.get(c.env.SQUAD_ROOM.idFromName(draft.squadId));
+      const response = await stub.fetch("https://squad-room.internal/activity", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ squadId: draft.squadId, activity: draft }),
+      });
+      if (!response.ok) {
+        console.error("activity_post_failed", draft.squadId, response.status);
+      }
+    } catch (error) {
+      console.error("activity_post_failed", draft.squadId, String(error));
+    }
+  }
+
   return c.json({ synced, failed, milestones, syncedAt: now });
+});
+
+/**
+ * One offline snapshot per squad. The UI only ever reads Room; this endpoint
+ * exists so the repository can write socket history, the host queue, activity,
+ * and invitations into Room in a single refresh.
+ */
+apiRoutes.get("/squads/:squadId/social", async (c) => {
+  const db = createDb(c.env.DB);
+  const userId = c.get("userId");
+  const squadId = c.req.param("squadId");
+
+  const [membership] = await db
+    .select({ userId: squadMembers.userId })
+    .from(squadMembers)
+    .where(and(eq(squadMembers.squadId, squadId), eq(squadMembers.userId, userId)))
+    .limit(1);
+  if (!membership) {
+    return c.json({ error: "not_a_squad_member" }, 403);
+  }
+
+  const stub = c.env.SQUAD_ROOM.get(c.env.SQUAD_ROOM.idFromName(squadId));
+  const [messagesResponse, sessionResponse] = await Promise.all([
+    stub.fetch("https://squad-room.internal/messages?squadId=" + encodeURIComponent(squadId)),
+    stub.fetch("https://squad-room.internal/session?squadId=" + encodeURIComponent(squadId)),
+  ]);
+  const messagesPayload = messagesResponse.ok ? await messagesResponse.json() : { messages: [] };
+  const sessionPayload = sessionResponse.ok ? await sessionResponse.json() : { session: null };
+
+  const activities = await db
+    .select()
+    .from(squadActivities)
+    .where(eq(squadActivities.squadId, squadId))
+    .orderBy(desc(squadActivities.createdAt))
+    .limit(50);
+  const invitations = await db
+    .select()
+    .from(workoutInvitations)
+    .where(
+      and(
+        eq(workoutInvitations.squadId, squadId),
+        or(
+          eq(workoutInvitations.toUserId, userId),
+          eq(workoutInvitations.fromUserId, userId),
+        ),
+      ),
+    )
+    .orderBy(desc(workoutInvitations.createdAt))
+    .limit(50);
+
+  return c.json({
+    messages: Array.isArray((messagesPayload as any).messages) ? (messagesPayload as any).messages : [],
+    activities,
+    invitations,
+    session: (sessionPayload as any).session ?? null,
+  });
 });
 
 // Squad management

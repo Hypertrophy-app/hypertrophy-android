@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import type { Env } from "../env";
+import { canBroadcastLiveSet, visiblePresence } from "../social";
 
 interface ChatMessage {
   id: string;
@@ -36,6 +37,7 @@ interface SocketAttachment {
   userId: string;
   squadId: string;
   presence: "WORKING_OUT" | "RESTING" | "IDLE" | "OFFLINE";
+  stealth: boolean;
 }
 
 const MAX_MESSAGES = 100;
@@ -148,6 +150,7 @@ export class SquadRoomDO extends DurableObject<Env> {
       const url = new URL(request.url);
       const squadId = url.searchParams.get("squadId") ?? "default";
       const userId = url.searchParams.get("userId") ?? "anonymous";
+      const stealth = url.searchParams.get("stealth") === "1";
 
       const pair = new WebSocketPair();
       const client = pair[0];
@@ -158,6 +161,7 @@ export class SquadRoomDO extends DurableObject<Env> {
         userId,
         squadId,
         presence: "IDLE",
+        stealth,
       } satisfies SocketAttachment);
 
       // Send recent chat history to the newly connected client.
@@ -203,7 +207,7 @@ export class SquadRoomDO extends DurableObject<Env> {
       const presence: PresencePayload = {
         type: "PRESENCE_UPDATE",
         userId,
-        status: "IDLE",
+        status: visiblePresence("IDLE", stealth) as PresencePayload["status"],
         at: Date.now(),
       };
       this.broadcast(presence, server);
@@ -257,6 +261,17 @@ export class SquadRoomDO extends DurableObject<Env> {
       return Response.json({ message }, { status: 201 });
     }
 
+    // REST: durable activity rows are broadcast to the live room as compact
+    // events. The D1 row is the source of truth; this is notification detail.
+    if (url.pathname.endsWith("/activity") && request.method === "POST") {
+      const incoming = await request.json<{ squadId?: string; activity?: unknown }>();
+      if (!incoming.squadId || !incoming.activity) {
+        return Response.json({ error: "invalid_payload" }, { status: 400 });
+      }
+      this.broadcast({ type: "ACTIVITY_EVENT", activity: incoming.activity });
+      return Response.json({ ok: true });
+    }
+
     // REST: session state
     if (url.pathname.endsWith("/session") && request.method === "GET") {
       const squadId = url.searchParams.get("squadId") ?? "default";
@@ -306,13 +321,14 @@ export class SquadRoomDO extends DurableObject<Env> {
           socket.send(JSON.stringify({ type: "error", error: "invalid_presence" }));
           return;
         }
-        attachment.presence = status;
+        const visibleStatus = visiblePresence(status, attachment.stealth) as PresencePayload["status"];
+        attachment.presence = visibleStatus;
         socket.serializeAttachment(attachment);
 
         const event: PresencePayload = {
           type: "PRESENCE_UPDATE",
           userId: attachment.userId,
-          status,
+          status: visibleStatus,
           at: now,
         };
         this.broadcast(event);
@@ -373,6 +389,7 @@ export class SquadRoomDO extends DurableObject<Env> {
       }
 
       case "LIVE_SET_PROGRESS": {
+        if (!canBroadcastLiveSet(attachment.stealth)) break;
         this.broadcast({
           type: "LIVE_SET_PROGRESS",
           userId: attachment.userId,
@@ -383,6 +400,24 @@ export class SquadRoomDO extends DurableObject<Env> {
           isPr: parsed.isPr === true,
           at: now,
         });
+        break;
+      }
+
+      // D1 is authoritative; this only makes an already-synced privacy change
+      // take effect on the live socket without waiting for a reconnect.
+      case "PRIVACY_UPDATE": {
+        if (typeof parsed.enabled !== "boolean") {
+          socket.send(JSON.stringify({ type: "error", error: "invalid_privacy" }));
+          return;
+        }
+        attachment.stealth = parsed.enabled;
+        socket.serializeAttachment(attachment);
+        this.broadcast({
+          type: "PRESENCE_UPDATE",
+          userId: attachment.userId,
+          status: parsed.enabled ? "IDLE" : attachment.presence,
+          at: now,
+        } satisfies PresencePayload);
         break;
       }
 

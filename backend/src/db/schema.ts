@@ -153,6 +153,60 @@ export const squadMembers = sqliteTable(
   ],
 );
 
+export const squadActivities = sqliteTable(
+  "squad_activities",
+  {
+    id: text("id").primaryKey(),
+    squadId: text("squad_id")
+      .notNull()
+      .references(() => squads.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    payloadJson: text("payload_json").notNull().default("{}"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("squad_activities_squad_created_idx").on(table.squadId, table.createdAt),
+    index("squad_activities_user_created_idx").on(table.userId, table.createdAt),
+    index("squad_activities_squad_user_created_idx").on(table.squadId, table.userId, table.createdAt),
+  ],
+);
+
+export const workoutInvitations = sqliteTable(
+  "workout_invitations",
+  {
+    id: text("id").primaryKey(),
+    squadId: text("squad_id")
+      .notNull()
+      .references(() => squads.id),
+    fromUserId: text("from_user_id")
+      .notNull()
+      .references(() => users.id),
+    toUserId: text("to_user_id")
+      .notNull()
+      .references(() => users.id),
+    title: text("title").notNull(),
+    note: text("note"),
+    exercisesJson: text("exercises_json").notNull(),
+    status: text("status", { enum: ["pending", "accepted", "declined"] })
+      .notNull()
+      .default("pending"),
+    createdAt: integer("created_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    respondedAt: integer("responded_at"),
+  },
+  (table) => [
+    index("workout_invitations_squad_created_idx").on(table.squadId, table.createdAt),
+    index("workout_invitations_squad_status_created_idx").on(table.squadId, table.status, table.createdAt),
+    index("workout_invitations_from_created_idx").on(table.fromUserId, table.createdAt),
+    index("workout_invitations_to_created_idx").on(table.toUserId, table.createdAt),
+  ],
+);
+
 export const challenges = sqliteTable(
   "challenges",
   {

@@ -4,7 +4,7 @@ import { logger } from "hono/logger";
 import { and, eq } from "drizzle-orm";
 
 import { createDb } from "./db/client";
-import { squadMembers } from "./db/schema";
+import { squadMembers, users } from "./db/schema";
 import { SquadRoomDO } from "./durable-objects/SquadRoomDO";
 import type { Env } from "./env";
 import { requireAuth, type AuthVariables } from "./middleware/auth";
@@ -76,10 +76,17 @@ app.get("/rooms/:squadId", requireAuth, async (c) => {
     return c.json({ error: "forbidden" }, 403);
   }
 
+  const [user] = await db
+    .select({ stealth: users.privacyStealthMode })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
   const stub = c.env.SQUAD_ROOM.get(c.env.SQUAD_ROOM.idFromName(squadId));
   const url = new URL(c.req.url);
   url.searchParams.set("squadId", squadId);
   url.searchParams.set("userId", userId);
+  url.searchParams.set("stealth", user?.stealth ? "1" : "0");
   return stub.fetch(new Request(url.toString(), { headers: c.req.raw.headers }));
 });
 

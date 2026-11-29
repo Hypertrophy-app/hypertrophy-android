@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  activityId,
+  buildActivityDraft,
+  canBroadcastLiveSet,
+  formatInvitationActivity,
+  formatWorkoutActivity,
+  isOpenInvitation,
+  normalizeInvitationStatus,
+  visiblePresence,
+} from "./social";
+
+describe("social helpers", () => {
+  it("builds stable activity ids", () => {
+    expect(activityId("workout_session", "session-1")).toBe("workout_session:session-1");
+  });
+
+  it("hides active presence and live sets in stealth mode", () => {
+    expect(visiblePresence("WORKING_OUT", true)).toBe("IDLE");
+    expect(visiblePresence("RESTING", true)).toBe("IDLE");
+    expect(visiblePresence("OFFLINE", true)).toBe("OFFLINE");
+    expect(visiblePresence("WORKING_OUT", false)).toBe("WORKING_OUT");
+    expect(canBroadcastLiveSet(true)).toBe(false);
+    expect(canBroadcastLiveSet(false)).toBe(true);
+  });
+
+  it("normalizes invitation state", () => {
+    expect(normalizeInvitationStatus(undefined)).toBe("pending");
+    expect(normalizeInvitationStatus("accepted")).toBe("accepted");
+    expect(normalizeInvitationStatus("declined")).toBe("declined");
+    expect(normalizeInvitationStatus("other")).toBe("pending");
+    expect(isOpenInvitation("pending")).toBe(true);
+    expect(isOpenInvitation("accepted")).toBe(false);
+  });
+
+  it("formats compact summary text only", () => {
+    const body = formatWorkoutActivity({
+      displayName: "Atlas",
+      title: "Push Day",
+      totalVolumeKg: 1234.5,
+      setCount: 9,
+    });
+    expect(body).toContain("Atlas completed Push Day");
+    expect(body).toContain("1234.5 kg");
+    expect(formatInvitationActivity("Atlas", "Push Day", "accepted")).toContain("accepted");
+  });
+
+  it("caps feed payloads", () => {
+    const draft = buildActivityDraft({
+      entityId: "s1",
+      squadId: "squad-1",
+      userId: "u1",
+      type: "system",
+      title: "x".repeat(500),
+      body: "y".repeat(900),
+      createdAt: 1,
+    });
+    expect(draft.title.length).toBe(120);
+    expect(draft.body.length).toBe(500);
+    expect(draft.payloadJson).toBe("{}");
+  });
+});
