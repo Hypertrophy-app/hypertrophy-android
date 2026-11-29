@@ -15,6 +15,13 @@
       "when": 1795859313391,
       "tag": "0001_session_duration",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796035200000,
+      "tag": "0002_gamification",
+      "breakpoints": true
     }
   ]
 }

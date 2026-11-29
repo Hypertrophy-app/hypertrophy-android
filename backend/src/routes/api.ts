@@ -1,9 +1,12 @@
-import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { createDb } from "../db/client";
 import {
+  battles,
+  challenges,
+  groupGoals,
   squadMembers,
   squads,
   syncOutbox,
@@ -11,6 +14,7 @@ import {
   workoutSessions,
 } from "../db/schema";
 import type { Env } from "../env";
+import { buildGamificationSnapshot, isoWeekKey, isoWeekRange } from "../gamification";
 import { buildMilestoneCards } from "../milestones";
 import type { AuthVariables } from "../middleware/auth";
 
@@ -35,6 +39,40 @@ const sessionPayloadSchema = z.object({
   durationSeconds: z.number().int().nonnegative().max(604800).default(0),
   sets: z.array(setSchema).min(1).max(200),
 });
+
+const gamificationMetricSchema = z.enum(["total_volume", "sessions", "streak", "reps"]);
+
+const challengePayloadSchema = z
+  .object({
+    id: z.string().uuid(),
+    squadId: z.string().min(1).max(80),
+    title: z.string().trim().min(1).max(120),
+    metricType: gamificationMetricSchema,
+    targetValue: z.number().int().positive().max(1_000_000_000),
+    startsAt: z.number().int().positive(),
+    endsAt: z.number().int().positive(),
+  })
+  .refine((value) => value.endsAt > value.startsAt, {
+    message: "endsAt must be after startsAt",
+    path: ["endsAt"],
+  });
+
+const groupGoalPayloadSchema = challengePayloadSchema;
+
+const battlePayloadSchema = z
+  .object({
+    id: z.string().uuid(),
+    squadId: z.string().min(1).max(80),
+    opponentId: z.string().min(1).max(120),
+    metricType: gamificationMetricSchema,
+    targetValue: z.number().int().positive().max(1_000_000_000),
+    startsAt: z.number().int().positive(),
+    endsAt: z.number().int().positive(),
+  })
+  .refine((value) => value.endsAt > value.startsAt, {
+    message: "endsAt must be after startsAt",
+    path: ["endsAt"],
+  });
 
 const outboxEntrySchema = z.object({
   id: z.string().min(1).max(120),
@@ -92,38 +130,75 @@ apiRoutes.post("/sync", async (c) => {
   const synced: string[] = [];
   const failed: { id: string; error: string }[] = [];
 
-  // Parse session payloads up front so squad membership and PR history can be
-  // loaded with a fixed number of reads instead of one query per entry.
+  // Parse all typed payloads up front so squad membership and PR history can
+  // be loaded with a fixed number of reads instead of one query per entry.
   const parsedSessions = new Map<string, z.infer<typeof sessionPayloadSchema>>();
+  const parsedChallenges = new Map<string, z.infer<typeof challengePayloadSchema>>();
+  const parsedGoals = new Map<string, z.infer<typeof groupGoalPayloadSchema>>();
+  const parsedBattles = new Map<string, z.infer<typeof battlePayloadSchema>>();
   for (const entry of entries) {
-    if (entry.entityType !== "workout_session") continue;
-    const sessionParsed = sessionPayloadSchema.safeParse(entry.payload);
-    if (!sessionParsed.success) {
-      failed.push({ id: entry.id, error: "invalid_session_payload" });
-      continue;
+    if (entry.entityType === "workout_session") {
+      const parsed = sessionPayloadSchema.safeParse(entry.payload);
+      if (!parsed.success) {
+        failed.push({ id: entry.id, error: "invalid_session_payload" });
+        continue;
+      }
+      parsedSessions.set(entry.id, parsed.data);
+    } else if (entry.entityType === "challenge") {
+      const parsed = challengePayloadSchema.safeParse(entry.payload);
+      if (!parsed.success) {
+        failed.push({ id: entry.id, error: "invalid_challenge_payload" });
+        continue;
+      }
+      parsedChallenges.set(entry.id, parsed.data);
+    } else if (entry.entityType === "group_goal") {
+      const parsed = groupGoalPayloadSchema.safeParse(entry.payload);
+      if (!parsed.success) {
+        failed.push({ id: entry.id, error: "invalid_group_goal_payload" });
+        continue;
+      }
+      parsedGoals.set(entry.id, parsed.data);
+    } else if (entry.entityType === "battle") {
+      const parsed = battlePayloadSchema.safeParse(entry.payload);
+      if (!parsed.success) {
+        failed.push({ id: entry.id, error: "invalid_battle_payload" });
+        continue;
+      }
+      parsedBattles.set(entry.id, parsed.data);
     }
-    parsedSessions.set(entry.id, sessionParsed.data);
   }
 
   // A client-supplied squadId is only trusted when the authenticated user is
-  // actually a member; otherwise the session is stored without a squad.
+  // actually a member. Battles additionally require the opponent to be a member.
   const requestedSquadIds = [
     ...new Set(
-      [...parsedSessions.values()]
-        .map((session) => session.squadId)
-        .filter((squadId): squadId is string => typeof squadId === "string" && squadId.length > 0),
+      [
+        ...[...parsedSessions.values()].map((session) => session.squadId),
+        ...[...parsedChallenges.values()].map((challenge) => challenge.squadId),
+        ...[...parsedGoals.values()].map((goal) => goal.squadId),
+        ...[...parsedBattles.values()].map((battle) => battle.squadId),
+      ].filter((squadId): squadId is string => typeof squadId === "string" && squadId.length > 0),
     ),
   ];
-  const memberSquadIds = new Set<string>();
+  const membership = new Map<string, Set<string>>();
   if (requestedSquadIds.length > 0) {
     const membershipRows = await db
-      .select({ squadId: squadMembers.squadId })
+      .select({ squadId: squadMembers.squadId, userId: squadMembers.userId })
       .from(squadMembers)
-      .where(and(eq(squadMembers.userId, userId), inArray(squadMembers.squadId, requestedSquadIds)));
+      .where(inArray(squadMembers.squadId, requestedSquadIds));
     for (const row of membershipRows) {
-      memberSquadIds.add(row.squadId);
+      const usersInSquad = membership.get(row.squadId) ?? new Set<string>();
+      usersInSquad.add(row.userId);
+      membership.set(row.squadId, usersInSquad);
     }
   }
+  const isMember = (squadId: string, memberId: string): boolean =>
+    membership.get(squadId)?.has(memberId) ?? false;
+  const memberSquadIds = new Set(
+    [...membership.entries()]
+      .filter(([, members]) => members.has(userId))
+      .map(([squadId]) => squadId),
+  );
 
   const incomingSessionIds = [
     ...new Set([...parsedSessions.values()].map((session) => session.id)),
@@ -247,6 +322,79 @@ apiRoutes.post("/sync", async (c) => {
               setsJson: JSON.stringify(session.sets),
             },
           }),
+      );
+    } else if (entry.entityType === "challenge") {
+      const challenge = parsedChallenges.get(entry.id);
+      if (!challenge) continue; // Already reported in `failed`.
+      if (!isMember(challenge.squadId, userId)) {
+        failed.push({ id: entry.id, error: "not_a_squad_member" });
+        continue;
+      }
+      statements.push(
+        db
+          .insert(challenges)
+          .values({
+            id: challenge.id,
+            squadId: challenge.squadId,
+            title: challenge.title,
+            metricType: challenge.metricType,
+            targetValue: challenge.targetValue,
+            startsAt: challenge.startsAt,
+            endsAt: challenge.endsAt,
+            createdAt: now,
+            createdBy: userId,
+          })
+          .onConflictDoNothing(),
+      );
+    } else if (entry.entityType === "group_goal") {
+      const goal = parsedGoals.get(entry.id);
+      if (!goal) continue;
+      if (!isMember(goal.squadId, userId)) {
+        failed.push({ id: entry.id, error: "not_a_squad_member" });
+        continue;
+      }
+      statements.push(
+        db
+          .insert(groupGoals)
+          .values({
+            id: goal.id,
+            squadId: goal.squadId,
+            title: goal.title,
+            metricType: goal.metricType,
+            targetValue: goal.targetValue,
+            startsAt: goal.startsAt,
+            endsAt: goal.endsAt,
+            createdAt: now,
+            createdBy: userId,
+          })
+          .onConflictDoNothing(),
+      );
+    } else if (entry.entityType === "battle") {
+      const battle = parsedBattles.get(entry.id);
+      if (!battle) continue;
+      if (
+        battle.opponentId === userId ||
+        !isMember(battle.squadId, userId) ||
+        !isMember(battle.squadId, battle.opponentId)
+      ) {
+        failed.push({ id: entry.id, error: "invalid_battle_participants" });
+        continue;
+      }
+      statements.push(
+        db
+          .insert(battles)
+          .values({
+            id: battle.id,
+            squadId: battle.squadId,
+            challengerId: userId,
+            opponentId: battle.opponentId,
+            metricType: battle.metricType,
+            targetValue: battle.targetValue,
+            startsAt: battle.startsAt,
+            endsAt: battle.endsAt,
+            createdAt: now,
+          })
+          .onConflictDoNothing(),
       );
     }
 
@@ -436,6 +584,103 @@ apiRoutes.get("/squads/:id/leaderboard", async (c) => {
   }));
 
   return c.json({ squadId, leaderboard });
+});
+
+apiRoutes.get("/squads/:squadId/gamification", async (c) => {
+  const squadId = c.req.param("squadId");
+  const db = createDb(c.env.DB);
+  const userId = c.get("userId");
+  const now = Date.now();
+
+  const membership = await db
+    .select({ role: squadMembers.role })
+    .from(squadMembers)
+    .where(and(eq(squadMembers.squadId, squadId), eq(squadMembers.userId, userId)))
+    .limit(1);
+  if (membership.length === 0) {
+    return c.json({ error: "not_a_squad_member" }, 403);
+  }
+
+  const weekKey = c.req.query("weekKey")?.trim() || isoWeekKey(now);
+  let week: { start: number; end: number };
+  try {
+    week = isoWeekRange(weekKey);
+  } catch {
+    return c.json({ error: "invalid_week_key" }, 400);
+  }
+
+  const [challengeRows, goalRows, battleRows, memberRows] = await Promise.all([
+    db
+      .select()
+      .from(challenges)
+      .where(eq(challenges.squadId, squadId))
+      .orderBy(desc(challenges.createdAt))
+      .limit(50),
+    db
+      .select()
+      .from(groupGoals)
+      .where(eq(groupGoals.squadId, squadId))
+      .orderBy(desc(groupGoals.createdAt))
+      .limit(50),
+    db
+      .select()
+      .from(battles)
+      .where(eq(battles.squadId, squadId))
+      .orderBy(desc(battles.createdAt))
+      .limit(50),
+    db
+      .select({ id: users.id, displayName: users.displayName })
+      .from(squadMembers)
+      .innerJoin(users, eq(users.id, squadMembers.userId))
+      .where(eq(squadMembers.squadId, squadId))
+      .limit(100),
+  ]);
+
+  const contestStarts = [
+    week.start,
+    now - 90 * 86_400_000,
+    ...challengeRows.map((row) => row.startsAt),
+    ...goalRows.map((row) => row.startsAt),
+    ...battleRows.map((row) => row.startsAt),
+  ];
+  const since = Math.min(...contestStarts);
+  const sessionRows = await db
+    .select({
+      userId: workoutSessions.userId,
+      startedAt: workoutSessions.startedAt,
+      totalVolumeKg: workoutSessions.totalVolumeKg,
+      setsJson: workoutSessions.setsJson,
+    })
+    .from(workoutSessions)
+    .where(
+      and(
+        eq(workoutSessions.squadId, squadId),
+        gte(workoutSessions.startedAt, since),
+        lte(workoutSessions.startedAt, now),
+      ),
+    )
+    .limit(5_000);
+
+  const snapshot = buildGamificationSnapshot({
+    squadId,
+    now,
+    weekKey,
+    members: memberRows.map((row) => ({
+      id: row.id,
+      displayName: row.displayName || row.id,
+    })),
+    sessions: sessionRows.map((row) => ({
+      userId: row.userId,
+      startedAt: row.startedAt,
+      totalVolumeKg: row.totalVolumeKg,
+      setsJson: row.setsJson,
+    })),
+    challenges: challengeRows,
+    goals: goalRows,
+    battles: battleRows,
+  });
+
+  return c.json(snapshot);
 });
 
 // R2 asset URL resolver.

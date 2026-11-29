@@ -168,9 +168,65 @@ export const challenges = sqliteTable(
     startsAt: integer("starts_at").notNull(),
     endsAt: integer("ends_at").notNull(),
     createdAt: integer("created_at").notNull(),
+    createdBy: text("created_by").notNull().default(""),
   },
   (table) => [
     index("challenges_squad_ends_idx").on(table.squadId, table.endsAt),
+    index("challenges_squad_created_idx").on(table.squadId, table.createdAt),
+    index("challenges_created_by_created_idx").on(table.createdBy, table.createdAt),
+  ],
+);
+
+export const groupGoals = sqliteTable(
+  "group_goals",
+  {
+    id: text("id").primaryKey(),
+    squadId: text("squad_id")
+      .notNull()
+      .references(() => squads.id),
+    title: text("title").notNull(),
+    metricType: text("metric_type", {
+      enum: ["total_volume", "sessions", "streak", "reps"],
+    }).notNull(),
+    targetValue: integer("target_value").notNull(),
+    startsAt: integer("starts_at").notNull(),
+    endsAt: integer("ends_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+    createdBy: text("created_by").notNull().default(""),
+  },
+  (table) => [
+    index("group_goals_squad_ends_idx").on(table.squadId, table.endsAt),
+    index("group_goals_squad_created_idx").on(table.squadId, table.createdAt),
+    index("group_goals_created_by_created_idx").on(table.createdBy, table.createdAt),
+  ],
+);
+
+export const battles = sqliteTable(
+  "battles",
+  {
+    id: text("id").primaryKey(),
+    squadId: text("squad_id")
+      .notNull()
+      .references(() => squads.id),
+    challengerId: text("challenger_id")
+      .notNull()
+      .references(() => users.id),
+    opponentId: text("opponent_id")
+      .notNull()
+      .references(() => users.id),
+    metricType: text("metric_type", {
+      enum: ["total_volume", "sessions", "streak", "reps"],
+    }).notNull(),
+    targetValue: integer("target_value").notNull(),
+    startsAt: integer("starts_at").notNull(),
+    endsAt: integer("ends_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("battles_squad_ends_idx").on(table.squadId, table.endsAt),
+    index("battles_squad_created_idx").on(table.squadId, table.createdAt),
+    index("battles_challenger_created_idx").on(table.challengerId, table.createdAt),
+    index("battles_opponent_created_idx").on(table.opponentId, table.createdAt),
   ],
 );
 
