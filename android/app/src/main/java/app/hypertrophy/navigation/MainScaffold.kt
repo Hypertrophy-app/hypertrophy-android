@@ -6,12 +6,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -20,11 +23,14 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,10 +40,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hypertrophy.R
 import app.hypertrophy.core.designsystem.component.PhoenixIgnitionButton
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
+import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
 import app.hypertrophy.feature.coach.CoachViewModel
 
 data class TabItem(val route: String, val label: String, val icon: ImageVector)
@@ -50,9 +61,11 @@ fun MainScaffold(
     onStartScheduled: (String) -> Unit,
     onHostJoinSquad: () -> Unit,
     showBottomBar: Boolean = true,
+    timerViewModel: RestTimerHudViewModel = hiltViewModel(),
     content: @Composable () -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
+    val timer by timerViewModel.state.collectAsStateWithLifecycle()
     var fabExpanded by remember { mutableStateOf(false) }
 
     BackHandler(enabled = showBottomBar && fabExpanded) {
@@ -65,6 +78,16 @@ fun MainScaffold(
     }
 
     Scaffold(
+        topBar = {
+            if (timer.isActive) {
+                RestTimerHud(
+                    remainingSeconds = timer.remainingSeconds,
+                    progress = timer.progress,
+                    onAddTime = timerViewModel::addTime,
+                    onSkip = timerViewModel::skip,
+                )
+            }
+        },
         bottomBar = {
             if (showBottomBar) {
                 BottomAppBar(
@@ -163,6 +186,67 @@ fun MainScaffold(
                         onClick = { fabExpanded = false; onHostJoinSquad() },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RestTimerHud(
+    remainingSeconds: Int,
+    progress: Float,
+    onAddTime: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    val colors = LocalPhoenixColors.current
+    val minutes = remainingSeconds / 60
+    val seconds = remainingSeconds % 60
+    val label = stringResource(R.string.rest_timer_label, minutes, seconds)
+    val description = stringResource(R.string.rest_timer_content_description, minutes, seconds)
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = colors.elevated),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics { contentDescription = description },
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = PhoenixMonoTextStyle,
+                    color = colors.solarGold,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(
+                    onClick = onAddTime,
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    Text(stringResource(R.string.rest_timer_add), color = colors.textPrimary)
+                }
+                TextButton(
+                    onClick = onSkip,
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    Text(stringResource(R.string.rest_timer_skip), color = colors.formErrorCrimson)
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(colors.surface),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .height(4.dp)
+                        .background(colors.emberOrange),
+                )
             }
         }
     }

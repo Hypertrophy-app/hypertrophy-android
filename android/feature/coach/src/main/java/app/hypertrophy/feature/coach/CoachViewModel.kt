@@ -10,6 +10,8 @@ import app.hypertrophy.core.data.network.AuthSessionStore
 import app.hypertrophy.core.data.plan.PlannedExercise
 import app.hypertrophy.core.data.plan.TempoTarget
 import app.hypertrophy.core.data.plan.WorkoutPlanCodec
+import app.hypertrophy.core.data.session.RestTimerController
+import app.hypertrophy.core.data.session.RestTimerEvent
 import app.hypertrophy.core.data.sync.SessionOutboxBuilder
 import app.hypertrophy.core.data.sync.SessionSetInput
 import app.hypertrophy.core.data.sync.SyncScheduler
@@ -42,7 +44,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
-import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -130,6 +131,7 @@ class CoachViewModel @Inject constructor(
     private val workoutDao: WorkoutDao,
     private val trainingDao: TrainingDao,
     private val syncScheduler: SyncScheduler,
+    private val restTimer: RestTimerController,
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
     private val lock = Any()
@@ -162,20 +164,39 @@ class CoachViewModel @Inject constructor(
     private var startHandled = false
     private val setsByExercise = linkedMapOf<String, MutableList<CompletedSet>>()
 
-    private var restJob: Job? = null
-
     /** Epoch millis of the first camera frame; anchors the session timeline. */
     private var sessionStartedAtMs = 0L
-
-    @Volatile
-    private var restEndsAtMs = 0L
-
-    @Volatile
-    private var restTotalMs = 0L
 
     init {
         voiceCoach.initialize()
         applyActiveExercise(0)
+        viewModelScope.launch {
+            restTimer.state.collect { timer ->
+                _state.update {
+                    if (
+                        it.isResting == timer.isActive &&
+                        it.restSecondsRemaining == timer.remainingSeconds &&
+                        it.restProgress == timer.progress
+                    ) {
+                        it
+                    } else {
+                        it.copy(
+                            isResting = timer.isActive,
+                            restSecondsRemaining = timer.remainingSeconds,
+                            restProgress = timer.progress,
+                        )
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            restTimer.events.collect { event ->
+                when (event) {
+                    RestTimerEvent.Completed -> finishRest(announceCompletion = true)
+                    RestTimerEvent.Skipped -> finishRest(announceCompletion = false)
+                }
+            }
+        }
         // MediaSessionManager calls are binder round trips; keep them off the
         // main thread while the HUD renders at camera frame rate.
         viewModelScope.launch(Dispatchers.IO) {
@@ -379,19 +400,11 @@ class CoachViewModel @Inject constructor(
     }
 
     fun addRestTime(seconds: Int = 15) {
-        if (!_state.value.isResting) return
-        restEndsAtMs += seconds * 1_000L
-        restTotalMs += seconds * 1_000L
+        restTimer.addTime(seconds)
     }
 
     fun skipRest() {
-        restJob?.cancel()
-        restJob = null
-        // Clear the completed ring so endRest does not also announce that the
-        // timer finished; skipping has its own confirmation.
-        _state.update { it.copy(restProgress = 0f) }
-        endRest()
-        voiceCoach.announce("Rest skipped.")
+        restTimer.skip()
     }
 
     fun logSetManually() {
@@ -811,39 +824,18 @@ class CoachViewModel @Inject constructor(
     }
 
     private fun startRest(seconds: Int) {
-        val duration = seconds.coerceIn(MIN_REST_SECONDS, MAX_REST_SECONDS)
-        restTotalMs = duration * 1_000L
-        restEndsAtMs = System.currentTimeMillis() + restTotalMs
-        restJob?.cancel()
-        restJob = viewModelScope.launch {
-            while (isActive) {
-                val remaining = (restEndsAtMs - System.currentTimeMillis()).coerceAtLeast(0L)
-                val total = restTotalMs.coerceAtLeast(1L)
-                val elapsed = (1f - remaining.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                _state.update {
-                    it.copy(
-                        isResting = true,
-                        restSecondsRemaining = ceil(remaining / 1_000.0).toInt(),
-                        restProgress = elapsed,
-                    )
-                }
-                if (remaining <= 0L) break
-                delay(100L)
-            }
-            restJob = null
-            endRest()
-        }
+        restTimer.start(seconds)
     }
 
-    private fun endRest() {
-        val finished = _state.value.restProgress >= 1f
+    /** Applies workout-side effects after the app-scoped controller finishes. */
+    private fun finishRest(announceCompletion: Boolean) {
         val advanceTo = if (pendingAdvance) currentIndex + 1 else null
         pendingAdvance = false
         _state.update {
             it.copy(
                 isResting = false,
                 restSecondsRemaining = 0,
-                restProgress = 1f,
+                restProgress = if (announceCompletion) 1f else 0f,
                 reps = 0,
                 phase = RepPhase.TOP_READY,
                 romPercent = 0f,
@@ -851,16 +843,16 @@ class CoachViewModel @Inject constructor(
         }
         if (advanceTo != null && advanceTo in plan.indices) {
             applyActiveExercise(advanceTo, announce = true)
-        } else if (finished) {
+        } else if (announceCompletion) {
             voiceCoach.announce("Rest complete. Next set.")
+        }
+        if (!announceCompletion) {
+            voiceCoach.announce("Rest skipped.")
         }
     }
 
     private fun cancelRest() {
-        restJob?.cancel()
-        restJob = null
-        restEndsAtMs = 0L
-        restTotalMs = 0L
+        restTimer.clear()
         _state.update {
             it.copy(isResting = false, restSecondsRemaining = 0, restProgress = 0f)
         }
@@ -921,8 +913,6 @@ class CoachViewModel @Inject constructor(
     companion object {
         const val REST_SECONDS = 90
         const val TODAY_SENTINEL = "today"
-        private const val MIN_REST_SECONDS = 15
-        private const val MAX_REST_SECONDS = 600
         private val TEMPO_PRESETS = listOf(
             TempoTarget(2, 1, 1),
             TempoTarget(3, 1, 1),
