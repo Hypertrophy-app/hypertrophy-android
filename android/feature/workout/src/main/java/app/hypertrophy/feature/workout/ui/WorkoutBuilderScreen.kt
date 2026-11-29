@@ -93,6 +93,7 @@ fun WorkoutBuilderRoute(
     val notice by viewModel.scheduleNotice.collectAsStateWithLifecycle()
     val substitutionTarget by viewModel.substitutionTarget.collectAsStateWithLifecycle()
     val substitutions by viewModel.substitutionOptions.collectAsStateWithLifecycle()
+    val copySuffix = stringResource(R.string.planner_copy_suffix)
     var showRescheduleDays by remember { mutableStateOf(false) }
 
     LaunchedEffect(startWorkoutId) {
@@ -133,7 +134,7 @@ fun WorkoutBuilderRoute(
         onStartNow = viewModel::startBuilderToday,
         onLoadTemplate = viewModel::loadTemplate,
         onStartTemplate = viewModel::startTemplateToday,
-        onDuplicateTemplate = viewModel::duplicateTemplate,
+        onDuplicateTemplate = { id -> viewModel.duplicateTemplate(id, copySuffix) },
         onDeleteTemplate = viewModel::deleteTemplate,
         onScheduleDay = viewModel::requestSchedule,
         onRemoveScheduled = viewModel::removeScheduled,
@@ -1069,7 +1070,10 @@ private fun BuilderCard(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
             ) {
-                Text("$tempoLabel: ${item.tempo.label}", color = colors.solarGold)
+                Text(
+                    stringResource(R.string.planner_tempo_value, tempoLabel, item.tempo.label),
+                    color = colors.solarGold,
+                )
             }
             TextButton(
                 onClick = onSubstitute,
@@ -1114,7 +1118,7 @@ private fun StepperRow(
                 .semantics { contentDescription = decreaseLabel },
         ) {
             Text(
-                text = "\u2212",
+                text = stringResource(R.string.planner_decrease_symbol),
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
             )

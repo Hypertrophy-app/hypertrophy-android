@@ -31,9 +31,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.data.local.ExerciseEntity
+import app.hypertrophy.feature.workout.R
 import java.io.File
 
 /**
@@ -114,8 +116,8 @@ fun ExerciseFormViewer(
             }
             Text(
                 text = when {
-                    modelFile != null -> "Cached: ${modelFile.name}"
-                    else -> "Offline form preview ready"
+                    modelFile != null -> stringResource(R.string.form_viewer_cached, modelFile.name)
+                    else -> stringResource(R.string.form_viewer_offline_ready)
                 },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -134,17 +136,33 @@ fun ExerciseFormViewer(
         ) {
             AssistChip(
                 onClick = { speed = if (speed == 1f) 0.5f else 1f },
-                label = { Text(if (speed == 1f) "1.0x Normal" else "0.5x Slow Form") },
+                label = {
+                    Text(
+                        if (speed == 1f) {
+                            stringResource(R.string.form_viewer_speed_normal)
+                        } else {
+                            stringResource(R.string.form_viewer_speed_slow)
+                        },
+                    )
+                },
                 modifier = Modifier.heightIn(min = 48.dp),
             )
             AssistChip(
                 onClick = { highlightTarget = !highlightTarget },
-                label = { Text(if (highlightTarget) "Highlight: ${exercise.primaryMuscle}" else "Highlight off") },
+                label = {
+                    Text(
+                        if (highlightTarget) {
+                            stringResource(R.string.form_viewer_highlight_on, exercise.primaryMuscle)
+                        } else {
+                            stringResource(R.string.form_viewer_highlight_off)
+                        },
+                    )
+                },
                 modifier = Modifier.heightIn(min = 48.dp),
             )
             AssistChip(
                 onClick = { zoom = 1f; orbitX = -18f; orbitY = 12f },
-                label = { Text("Reset") },
+                label = { Text(stringResource(R.string.form_viewer_reset)) },
                 modifier = Modifier.heightIn(min = 48.dp),
             )
         }

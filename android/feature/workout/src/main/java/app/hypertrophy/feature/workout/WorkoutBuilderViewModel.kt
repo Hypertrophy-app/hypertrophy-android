@@ -300,13 +300,13 @@ class WorkoutBuilderViewModel @Inject constructor(
         }
     }
 
-    fun duplicateTemplate(templateId: String) {
+    fun duplicateTemplate(templateId: String, copySuffix: String) {
         viewModelScope.launch {
             val template = trainingDao.findTemplate(templateId) ?: return@launch
             val now = System.currentTimeMillis()
             val copy = template.copy(
                 id = UUID.randomUUID().toString(),
-                title = "${template.title} Copy".take(120),
+                title = "${template.title}$copySuffix".take(120),
                 createdAt = now,
                 updatedAt = now,
             )

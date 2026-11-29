@@ -50,8 +50,12 @@ fun ExerciseDetailSheet(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "${exercise.primaryMuscle.replace('_', ' ')}  |  ${exercise.equipment}  |  " +
+                text = stringResource(
+                    R.string.planner_detail_metadata,
+                    exercise.primaryMuscle.replace('_', ' '),
+                    exercise.equipment,
                     exercise.kinematicProfileType.replace('_', ' '),
+                ),
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.emberOrange,
             )
@@ -88,7 +92,7 @@ fun ExerciseDetailSheet(
             } else {
                 instructions.forEachIndexed { index, instruction ->
                     Text(
-                        text = "${index + 1}. $instruction",
+                        text = stringResource(R.string.planner_instruction_item, index + 1, instruction),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textPrimary,
                         modifier = Modifier.padding(bottom = 6.dp),
