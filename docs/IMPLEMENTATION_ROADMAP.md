@@ -390,7 +390,8 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
   `docs/PHASE_5_STATUS.md`.
 - 2026-11-29: final Phase 5 verification passed on the complete source state. Android unit tests and
   `assembleDebug` exited 0 from `android`; TypeScript, Wrangler dry-run, and 40 Vitest tests exited 0
-  from `backend`. Local and remote D1 migrations applied with no pending entries, and both social
-  tables were verified in remote D1 under the pinned Kaadz account. Phase 5 Social Fitness and Friend
-  Groups is complete; next sequential phase is Phase 6 Quality of Life. See
-  `docs/PHASE_5_STATUS.md` for the account and verification details.
+  from `backend`. Local and remote D1 migrations applied with no pending entries, both social tables
+  were verified in remote D1 under the pinned Kaadz account, and `hypertrophy-api` was deployed with a
+  passing production health check. Phase 5 Social Fitness and Friend Groups is complete; next
+  sequential phase is Phase 6 Quality of Life. See `docs/PHASE_5_STATUS.md` for the account,
+  deployment, and verification details.

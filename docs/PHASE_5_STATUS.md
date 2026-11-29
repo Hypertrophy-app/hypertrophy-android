@@ -94,6 +94,16 @@ checks remain deferred because they are not required by the verification protoco
 `kaadz@protonmail.com`. All Wrangler commands for this repository now target the account that owns
 `hypertrophy-db`; no other Cloudflare account is used.
 
+## Worker deployment
+
+`npx wrangler deploy` succeeded from `backend` under the pinned account.
+
+- Worker: `hypertrophy-api`
+- URL: `https://hypertrophy-api.watchllm.workers.dev`
+- Version ID: `a940e010-4f4d-4112-9ca4-84805ccaf106`
+- Health check: `GET /health` returned `status: ok`, `service: hypertrophy-api`, and
+  `environment: production`.
+
 ## Roadmap status
 
 Phase 5 is closed at `10 C / 0 P / 0 M`. Core totals are `56 C / 4 P / 2 M`. The next sequential
