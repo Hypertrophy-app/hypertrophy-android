@@ -46,7 +46,7 @@ Legend: C = complete, P = partial, M = missing.
 | AI coach | 5 | 5 | 0 |
 | Social | 2 | 5 | 3 |
 | Planner | 10 | 0 | 0 |
-| Analytics | 4 | 5 | 0 |
+| Analytics | 9 | 0 | 0 |
 | Gamification | 2 | 1 | 4 |
 | Quality of life | 4 | 4 | 2 |
 | Future expansion | 0 | 4 | 4 |
@@ -60,6 +60,10 @@ remain unchanged from the previous status. Core total after Phase 1 is 34 comple
 
 Status after Phase 2: Workout Planner is 10 complete, 0 partial, 0 missing. All other rows
 remain unchanged from the previous status. Core total after Phase 2 is 38 complete, 15 partial,
+9 missing.
+
+Status after Phase 3: Analytics is 9 complete, 0 partial, 0 missing. All other rows remain
+unchanged from the previous status. Core total after Phase 3 is 43 complete, 10 partial,
 9 missing.
 
 ### UI and UX
@@ -115,9 +119,11 @@ remain unchanged from the previous status. Core total after Phase 2 is 38 comple
 
 ### Analytics
 
-- C: PRs with Epley 1RM; 90-day heatmap; exercise progression chart; local persisted badges.
-- P: history queries but no history screen; rolling 7-day numbers instead of weekly and monthly
-  buckets; muscle recovery map instead of activity map; recap instead of periodic reports.
+- C: session history with per-exercise detail; PRs with Epley 1RM; 90-day consistency heatmap;
+  weekly and monthly buckets with period-over-period reports; primary and secondary muscle activity
+  map; exercise progression chart; workout statistics; persisted achievements; typed progress
+  insights rendered from string resources.
+- P: none.
 
 ### Gamification
 
@@ -147,8 +153,8 @@ section 6 exit with code 0. Do not start the next phase early.
 1. Phase 0, UI and UX, complete.
 2. Phase 1, AI Fitness Coach, complete.
 3. Phase 2, Workout Planner and Management, complete.
-4. Phase 3, Progress Tracking and Analytics, current phase.
-5. Phase 4, Challenges and Gamification.
+4. Phase 3, Progress Tracking and Analytics, complete.
+5. Phase 4, Challenges and Gamification, current phase.
 6. Phase 5, Social Fitness and Friend Groups.
 7. Phase 6, Quality of Life, including 3D form viewer, reminders, Health Connect reads, and sync.
 8. Phase 7, Future Expansion.
@@ -224,6 +230,24 @@ All Planner requirements must be genuinely usable offline and driven by Room sta
 8. UI compliance: every planner screen honours `LocalPhoenixColors`, uses string resources and
    semantics, exposes 48dp touch targets, and observes Room flows rather than network calls.
 
+## 4.3 Phase 3 acceptance criteria
+
+All Analytics requirements must be computed locally from Room session rows:
+
+1. History: sessions appear newest first with duration, volume, form score, and per-exercise set
+   detail, with no network read or raw set payload rendered as text.
+2. Weekly and monthly analytics: deterministic ISO-week and calendar-month buckets include session,
+   set, rep, volume, duration, and active-day totals, with current and previous period comparison.
+3. Muscle activity map: the shared anatomy canvas is coloured from catalog primary muscles at full
+   credit and secondary muscles at half credit, with a legend and dual-theme semantics.
+4. Statistics and achievements: totals aggregate duration, sets, reps, average form, and best Epley
+   1RM; unlocked badges come from the persisted badge table.
+5. Progress reports: typed insights are produced by a pure engine and mapped to string resources;
+   PRs, consistency heatmap, and exercise progression remain available from existing Room flows.
+6. UI compliance: the progress screen honours `LocalPhoenixColors`, uses string resources and
+   semantics, exposes 48dp touch targets, and observes Room `Flow<T>` state only.
+7. Privacy: no camera frames, landmarks, or raw pose streams are stored or transmitted by analytics.
+
 ## 5. Non-negotiable invariants
 
 - Windows host: use `.\gradlew.bat`, never `./gradlew`.
@@ -294,3 +318,7 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
 - 2026-11-29: final Phase 2 verification passed on the exact pending source state. Android unit
   tests and `assembleDebug` exited 0 from `android`; TypeScript and Wrangler dry-run exited 0 from
   `backend`. Phase 2 Workout Planner is complete; next sequential phase is Phase 3 Analytics.
+- 2026-11-29: final Phase 3 verification passed on the exact pending source state. Android unit
+  tests and `assembleDebug` exited 0 from `android`; TypeScript and Wrangler dry-run exited 0 from
+  `backend`. Phase 3 Progress Tracking and Analytics is complete; next sequential phase is Phase 4
+  Gamification.
