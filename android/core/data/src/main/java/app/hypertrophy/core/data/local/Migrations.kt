@@ -36,6 +36,7 @@ object Migrations {
                 "CREATE TABLE IF NOT EXISTS challenge_progress (" +
                     "challenge_id TEXT NOT NULL, " +
                     "user_id TEXT NOT NULL, " +
+                    "display_name TEXT NOT NULL DEFAULT '', " +
                     "progress_value REAL NOT NULL, " +
                     "updated_at INTEGER NOT NULL, " +
                     "PRIMARY KEY (challenge_id, user_id))",
@@ -82,6 +83,8 @@ object Migrations {
                     "ends_at INTEGER NOT NULL, " +
                     "status TEXT NOT NULL, " +
                     "winner_id TEXT, " +
+                    "challenger_progress REAL NOT NULL DEFAULT 0, " +
+                    "opponent_progress REAL NOT NULL DEFAULT 0, " +
                     "created_at INTEGER NOT NULL)",
             )
             db.execSQL(

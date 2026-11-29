@@ -103,6 +103,7 @@ data class ChallengeEntity(
 data class ChallengeProgressEntity(
     @ColumnInfo(name = "challenge_id") val challengeId: String,
     @ColumnInfo(name = "user_id") val userId: String,
+    @ColumnInfo(name = "display_name") val displayName: String = "",
     @ColumnInfo(name = "progress_value") val progressValue: Double,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
 )
@@ -139,6 +140,8 @@ data class BattleEntity(
     @ColumnInfo(name = "ends_at") val endsAt: Long,
     val status: String,
     @ColumnInfo(name = "winner_id") val winnerId: String? = null,
+    @ColumnInfo(name = "challenger_progress") val challengerProgress: Double = 0.0,
+    @ColumnInfo(name = "opponent_progress") val opponentProgress: Double = 0.0,
     @ColumnInfo(name = "created_at") val createdAt: Long,
 )
 

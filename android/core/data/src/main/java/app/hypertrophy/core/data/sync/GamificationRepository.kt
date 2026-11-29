@@ -127,6 +127,7 @@ class GamificationRepository @Inject constructor(
                     ChallengeProgressEntity(
                         challengeId = challenge.id,
                         userId = row.userId,
+                        displayName = row.displayName,
                         progressValue = row.progressValue,
                         updatedAt = updatedAt,
                     )
@@ -191,6 +192,8 @@ class GamificationRepository @Inject constructor(
         endsAt = endsAt,
         status = status,
         winnerId = winnerId,
+        challengerProgress = challengerProgress,
+        opponentProgress = opponentProgress,
         createdAt = createdAt,
     )
 }

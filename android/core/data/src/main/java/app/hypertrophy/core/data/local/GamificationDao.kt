@@ -16,11 +16,25 @@ interface GamificationDao {
     @Query("SELECT * FROM challenge_progress WHERE challenge_id = :challengeId")
     fun observeChallengeProgress(challengeId: String): Flow<List<ChallengeProgressEntity>>
 
+    @Query(
+        "SELECT cp.* FROM challenge_progress cp " +
+            "INNER JOIN challenges c ON c.id = cp.challenge_id " +
+            "WHERE c.squad_id = :squadId",
+    )
+    fun observeChallengeProgressForSquad(squadId: String): Flow<List<ChallengeProgressEntity>>
+
     @Query("SELECT * FROM group_goals WHERE squad_id = :squadId ORDER BY ends_at ASC")
     fun observeGroupGoals(squadId: String): Flow<List<GroupGoalEntity>>
 
     @Query("SELECT * FROM group_goal_progress WHERE goal_id = :goalId LIMIT 1")
     fun observeGroupGoalProgress(goalId: String): Flow<GroupGoalProgressEntity?>
+
+    @Query(
+        "SELECT gp.* FROM group_goal_progress gp " +
+            "INNER JOIN group_goals g ON g.id = gp.goal_id " +
+            "WHERE g.squad_id = :squadId",
+    )
+    fun observeGroupGoalProgressForSquad(squadId: String): Flow<List<GroupGoalProgressEntity>>
 
     @Query("SELECT * FROM battles WHERE squad_id = :squadId ORDER BY ends_at ASC")
     fun observeBattles(squadId: String): Flow<List<BattleEntity>>
