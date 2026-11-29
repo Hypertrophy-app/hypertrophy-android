@@ -15,8 +15,9 @@ Prepared APK:
 - SHA-256: `EDCE31896A1F812B7B198807F73B14A1FAE3E8DDC929E6BFBE0256EE2F477028`
 - ADB: `C:\Users\balaj\AppData\Local\Android\Sdk\platform-tools\adb.exe`
 
-No device was attached when this status was recorded. Connect the phone with USB debugging enabled
-and accept the authorization prompt, then install with:
+The Redmi Note 7 Pro (`300adec6`) is attached and authorized for adb. The first install attempt was
+blocked by MIUI with `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`; visual sign-off stays
+pending until MIUI USB installation is approved and the APK opens. Install with:
 
 ```powershell
 & "C:\Users\balaj\AppData\Local\Android\Sdk\platform-tools\adb.exe" devices -l
@@ -88,3 +89,6 @@ and accept the authorization prompt, then install with:
   backend change or redeploy was needed for this slice.
 - 2026-11-29: manual device handoff recorded. `adb devices -l` showed no attached device. The debug
   APK and its SHA-256 are recorded above; visual sign-off is still pending.
+- 2026-11-29: Redmi Note 7 Pro (`300adec6`) appeared in `adb devices -l`. `adb install -r` failed
+  with `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`; awaiting MIUI Install via USB
+  authorization.
