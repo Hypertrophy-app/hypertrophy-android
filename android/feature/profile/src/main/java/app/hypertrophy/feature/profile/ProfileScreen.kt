@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +54,7 @@ import app.hypertrophy.core.designsystem.theme.PhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
 import app.hypertrophy.core.designsystem.theme.ThemeMode
 import app.hypertrophy.core.designsystem.theme.ThemePreferences
+import app.hypertrophy.feature.profile.R
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.min
@@ -61,6 +63,7 @@ import kotlin.math.min
 fun ProfileRoute(
     accountEmail: String,
     onSignOut: () -> Unit,
+    onOpenProgress: () -> Unit,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -78,6 +81,7 @@ fun ProfileRoute(
         onRequestHealthPermissions = { launcher.launch(permissions) },
         onExportToHealthConnect = viewModel::exportToHealthConnect,
         onSignOut = onSignOut,
+        onOpenProgress = onOpenProgress,
     )
 }
 
@@ -89,6 +93,7 @@ fun ProfileScreen(
     onRequestHealthPermissions: () -> Unit,
     onExportToHealthConnect: () -> Unit,
     onSignOut: () -> Unit,
+    onOpenProgress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPhoenixColors.current
@@ -104,6 +109,16 @@ fun ProfileScreen(
     ) {
         ProfileHeader(state = state)
         StatsGrid(state = state)
+
+        SectionTitle(stringResource(R.string.progress_title))
+        OutlinedButton(
+            onClick = onOpenProgress,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+        ) {
+            Text(stringResource(R.string.progress_open), color = colors.textPrimary)
+        }
 
         SectionTitle("Appearance")
         AppearanceSection()
@@ -385,6 +400,30 @@ private fun AnatomyMap(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPhoenixColors.current
+    MuscleAnatomyMap(
+        modifier = modifier,
+        colorForMuscle = { muscle ->
+            val recovery = recoveryByMuscle[muscle]
+            if (recovery?.lastTrainedAtMillis == null) {
+                null
+            } else {
+                when (recovery.status(nowMillis)) {
+                    RecoveryStatus.FATIGUED -> colors.formErrorCrimson.copy(alpha = 0.92f)
+                    RecoveryStatus.RECOVERING -> colors.emberOrange.copy(alpha = 0.90f)
+                    RecoveryStatus.PRIME -> colors.solarGold.copy(alpha = 0.85f)
+                }
+            }
+        },
+    )
+}
+
+/** Shared front/back muscle figure used by recovery and activity screens. */
+@Composable
+internal fun MuscleAnatomyMap(
+    colorForMuscle: (MuscleGroup) -> Color?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPhoenixColors.current
     Canvas(modifier = modifier) {
         val gap = size.width * 0.08f
         val figureWidth = (size.width - gap) / 2f
@@ -393,8 +432,7 @@ private fun AnatomyMap(
             figureWidth = figureWidth,
             figureHeight = size.height,
             isFront = true,
-            recoveryByMuscle = recoveryByMuscle,
-            nowMillis = nowMillis,
+            colorForMuscle = colorForMuscle,
             colors = colors,
         )
         drawAnatomyFigure(
@@ -402,8 +440,7 @@ private fun AnatomyMap(
             figureWidth = figureWidth,
             figureHeight = size.height,
             isFront = false,
-            recoveryByMuscle = recoveryByMuscle,
-            nowMillis = nowMillis,
+            colorForMuscle = colorForMuscle,
             colors = colors,
         )
     }
@@ -414,8 +451,7 @@ private fun DrawScope.drawAnatomyFigure(
     figureWidth: Float,
     figureHeight: Float,
     isFront: Boolean,
-    recoveryByMuscle: Map<MuscleGroup, MuscleRecovery>,
-    nowMillis: Long,
+    colorForMuscle: (MuscleGroup) -> Color?,
     colors: PhoenixColors,
 ) {
     fun x(fraction: Float): Float = originX + fraction * figureWidth
@@ -474,15 +510,8 @@ private fun DrawScope.drawAnatomyFigure(
 
     val placements = if (isFront) FRONT_PLACEMENTS else BACK_PLACEMENTS
     for (placement in placements) {
-        val recovery = recoveryByMuscle[placement.muscle]
-        val status = recovery?.status(nowMillis) ?: RecoveryStatus.PRIME
-        val trained = recovery?.lastTrainedAtMillis != null
-        val color = when {
-            !trained -> colors.textSecondary.copy(alpha = 0.20f)
-            status == RecoveryStatus.FATIGUED -> colors.formErrorCrimson.copy(alpha = 0.92f)
-            status == RecoveryStatus.RECOVERING -> colors.emberOrange.copy(alpha = 0.90f)
-            else -> colors.solarGold.copy(alpha = 0.85f)
-        }
+        val color = colorForMuscle(placement.muscle)
+            ?: colors.textSecondary.copy(alpha = 0.20f)
         for ((pointX, pointY) in placement.points) {
             drawOval(
                 color = color,

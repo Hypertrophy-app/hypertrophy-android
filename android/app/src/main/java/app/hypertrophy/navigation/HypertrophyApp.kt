@@ -20,6 +20,7 @@ import app.hypertrophy.auth.SessionStore
 import app.hypertrophy.core.designsystem.component.FireTransitionContainer
 import app.hypertrophy.feature.coach.CoachRoute
 import app.hypertrophy.feature.profile.ProfileRoute
+import app.hypertrophy.feature.profile.ProgressRoute
 import app.hypertrophy.feature.squad.SquadRoute
 import app.hypertrophy.feature.today.DashboardCollapseSignal
 import app.hypertrophy.feature.today.TodayRoute
@@ -118,7 +119,11 @@ fun HypertrophyApp(initialInviteCode: String? = null) {
                 ProfileRoute(
                     accountEmail = accountLabel,
                     onSignOut = { if (session != null) SessionStore.signOut() },
+                    onOpenProgress = { navController.navigate("progress") },
                 )
+            }
+            composable("progress") {
+                ProgressRoute(onBack = { navController.popBackStack() })
             }
             composable("home") {
                 HomeScreen(onStartWorkout = { openCoach("") })
