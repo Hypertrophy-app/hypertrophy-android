@@ -24,19 +24,17 @@ object AuthSessionStore {
     var token: String? = null
 
     /**
-     * Clerk user id (`sub`) for the active session. Every local row and every
-     * sync payload is keyed by this value, so the app has no shared local-user
-     * identity. The app layer writes it when Clerk reports an active session.
+     * Stable device-local user id. The app layer writes the persisted id during
+     * startup and never replaces it with a Clerk id, so offline planner data
+     * survives sign-in, sign-out, and process death.
      */
     @Volatile
     var userId: String? = null
 
-    /**
-     * The signed-in user id. Screens are gated behind Clerk, so a feature view
-     * model is only constructed after [userId] has been populated.
-     */
+    /** The stable local id required by every Room query and outbox write. */
     val requireUserId: String
-        get() = userId ?: error("No authenticated Clerk user is active")
+        get() = userId?.takeIf { it.isNotBlank() }
+            ?: error("No local user identity is initialized")
 
     /**
      * Live source for the session JWT, wired by the app layer to Clerk. Keeping

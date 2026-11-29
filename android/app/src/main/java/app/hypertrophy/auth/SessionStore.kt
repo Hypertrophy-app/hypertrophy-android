@@ -69,9 +69,8 @@ object SessionStore {
             }
         }
             .onEach { active ->
-                // The user id is written before the Compose state so feature
-                // view models can never be constructed with a stale identity.
-                AuthSessionStore.userId = active?.userId
+                // Local rows keep the device identity; only the token follows
+                // the Clerk session. Mixing the two would orphan offline data.
                 storedSession = active
                 // A cached token from the previous session must never leak into
                 // the next one; the refresher mints a fresh one per request.

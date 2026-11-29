@@ -15,9 +15,11 @@ class SyncWorker @AssistedInject constructor(
     private val repository: SyncRepository,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        // Never drain another account's outbox. A signed-out worker simply
-        // waits for the next scheduled run after sign-in.
-        val userId = AuthSessionStore.userId ?: return Result.success()
+        // Offline rows stay queued until a signed-in session supplies a token.
+        // The local user id is always present, so the token is the real gate.
+        val userId = AuthSessionStore.userId?.takeIf { it.isNotBlank() }
+            ?: return Result.success()
+        if (AuthSessionStore.currentToken().isNullOrBlank()) return Result.success()
         return runCatching {
             repository.syncPending(userId)
         }.fold(

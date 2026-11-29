@@ -14,7 +14,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import app.hypertrophy.auth.AuthGateRoute
+import androidx.compose.ui.res.stringResource
+import app.hypertrophy.R
 import app.hypertrophy.auth.SessionStore
 import app.hypertrophy.core.designsystem.component.FireTransitionContainer
 import app.hypertrophy.feature.coach.CoachRoute
@@ -27,14 +28,10 @@ import app.hypertrophy.home.HomeScreen
 
 @Composable
 fun HypertrophyApp(initialInviteCode: String? = null) {
+    // An account is optional. All planner surfaces read stable Room state, so
+    // the app opens directly on Today whether or not Clerk is signed in.
     val session = SessionStore.session
-
-    // No active Clerk session means no dashboard, workout or squad screen: the
-    // gate is the first surface the app shows.
-    if (session == null) {
-        AuthGateRoute()
-        return
-    }
+    val accountLabel = session?.email ?: stringResource(R.string.account_local_athlete)
 
     val navController: NavHostController = rememberNavController()
     var currentTab by remember { mutableStateOf("today") }
@@ -119,8 +116,8 @@ fun HypertrophyApp(initialInviteCode: String? = null) {
             }
             composable("profile") {
                 ProfileRoute(
-                    accountEmail = session.email,
-                    onSignOut = { SessionStore.signOut() },
+                    accountEmail = accountLabel,
+                    onSignOut = { if (session != null) SessionStore.signOut() },
                 )
             }
             composable("home") {
