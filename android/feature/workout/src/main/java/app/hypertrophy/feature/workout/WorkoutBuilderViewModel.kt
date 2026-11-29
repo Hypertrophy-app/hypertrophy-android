@@ -10,9 +10,18 @@ import app.hypertrophy.core.data.local.TrainingDao
 import app.hypertrophy.core.data.local.WorkoutTemplateEntity
 import app.hypertrophy.core.data.network.AuthSessionStore
 import app.hypertrophy.core.data.plan.PlannedExercise
+import app.hypertrophy.core.data.plan.TempoTarget
 import app.hypertrophy.core.data.plan.WorkoutPlanCodec
+import app.hypertrophy.core.data.sync.PlannerOutboxBuilder
+import app.hypertrophy.core.data.sync.SyncScheduler
+import app.hypertrophy.feature.workout.engine.EquipmentSubstitutionEngine
+import app.hypertrophy.feature.workout.engine.ExerciseOption
 import app.hypertrophy.feature.workout.engine.PlannedWorkout
+import app.hypertrophy.feature.workout.engine.RankedSubstitution
 import app.hypertrophy.feature.workout.engine.RescheduleResult
+import app.hypertrophy.feature.workout.engine.ScheduleDecision
+import app.hypertrophy.feature.workout.engine.ScheduleEngine
+import app.hypertrophy.feature.workout.engine.ScheduleRequestKind
 import app.hypertrophy.feature.workout.engine.SmartRescheduleEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
@@ -34,20 +43,58 @@ data class BuilderExercise(
     val sets: Int = 3,
     val reps: Int = 8,
     val targetWeightKg: Double = 60.0,
+    val restSeconds: Int = 90,
+    val tempo: TempoTarget = TempoTarget.DEFAULT,
 ) {
     fun toPlanned(): PlannedExercise = PlannedExercise(
         exerciseId = exercise.id,
         sets = sets,
         reps = reps,
         weightKg = targetWeightKg,
+        restSeconds = restSeconds,
+        tempo = tempo,
     )
 }
+
+enum class ScheduleActionKind {
+    PLAN_DRAFT,
+    REST_DAY,
+    MOVE,
+    COPY,
+}
+
+data class ScheduleConflict(
+    val kind: ScheduleActionKind,
+    val dayEpoch: Long,
+    val sourceId: String?,
+    val incomingTitle: String,
+    val existingIds: List<String>,
+    val existingTitles: List<String>,
+)
+
+enum class ScheduleNotice {
+    COMPLETED_DAY_IMMUTABLE,
+    EMPTY_DRAFT,
+    SCHEDULED,
+    NOT_FOUND,
+}
+
+private data class PendingSchedule(
+    val kind: ScheduleActionKind,
+    val dayEpoch: Long,
+    val sourceId: String?,
+    val title: String,
+    val exercises: List<PlannedExercise>,
+    val templateId: String?,
+    val createdAt: Long,
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class WorkoutBuilderViewModel @Inject constructor(
     private val trainingDao: TrainingDao,
     private val modelCache: ExerciseModelCache,
+    private val syncScheduler: SyncScheduler,
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
 
@@ -85,11 +132,25 @@ class WorkoutBuilderViewModel @Inject constructor(
     private val _banner = MutableStateFlow<RescheduleResult?>(null)
     val banner: StateFlow<RescheduleResult?> = _banner
 
+    private val _scheduleConflict = MutableStateFlow<ScheduleConflict?>(null)
+    val scheduleConflict: StateFlow<ScheduleConflict?> = _scheduleConflict
+
+    private val _scheduleNotice = MutableStateFlow<ScheduleNotice?>(null)
+    val scheduleNotice: StateFlow<ScheduleNotice?> = _scheduleNotice
+
+    private val _substitutionTarget = MutableStateFlow<ExerciseEntity?>(null)
+    val substitutionTarget: StateFlow<ExerciseEntity?> = _substitutionTarget
+
+    private val _substitutionOptions = MutableStateFlow<List<RankedSubstitution>>(emptyList())
+    val substitutionOptions: StateFlow<List<RankedSubstitution>> = _substitutionOptions
+
     private val _modelFile = MutableStateFlow<File?>(null)
     val modelFile: StateFlow<File?> = _modelFile
 
     private val _selectedExercise = MutableStateFlow<ExerciseEntity?>(null)
     val selectedExercise: StateFlow<ExerciseEntity?> = _selectedExercise
+
+    private var pendingSchedule: PendingSchedule? = null
 
     init {
         viewModelScope.launch {
@@ -116,6 +177,15 @@ class WorkoutBuilderViewModel @Inject constructor(
         _builder.value = _builder.value.filterNot { it.exercise.id == id }
     }
 
+    fun reorderExercise(id: String, offset: Int) {
+        val items = _builder.value.toMutableList()
+        val from = items.indexOfFirst { it.exercise.id == id }
+        val to = from + offset
+        if (from < 0 || to !in items.indices) return
+        items.add(to, items.removeAt(from))
+        _builder.value = items
+    }
+
     fun updateSets(id: String, sets: Int) {
         _builder.value = _builder.value.map {
             if (it.exercise.id == id) it.copy(sets = sets.coerceIn(1, 10)) else it
@@ -134,6 +204,18 @@ class WorkoutBuilderViewModel @Inject constructor(
         }
     }
 
+    fun updateRest(id: String, seconds: Int) {
+        _builder.value = _builder.value.map {
+            if (it.exercise.id == id) it.copy(restSeconds = seconds.coerceIn(15, 600)) else it
+        }
+    }
+
+    fun updateTempo(id: String, tempo: TempoTarget) {
+        _builder.value = _builder.value.map {
+            if (it.exercise.id == id) it.copy(tempo = tempo.sanitized()) else it
+        }
+    }
+
     fun setDraftTitle(value: String) {
         _draftTitle.value = value
     }
@@ -144,25 +226,30 @@ class WorkoutBuilderViewModel @Inject constructor(
         _editingTemplateId.value = null
     }
 
-    /**
-     * Swaps the exercise for the best same-muscle, same-kinematic alternative
-     * available with current equipment. Completed set history stays attached to
-     * the builder entry, so only the upcoming exercise reference changes.
-     */
-    fun substituteExercise(target: ExerciseEntity) {
-        viewModelScope.launch {
-            val substitute = trainingDao.findSubstitutes(
-                primaryMuscle = target.primaryMuscle,
-                kinematicProfile = target.kinematicProfileType,
-                excludeId = target.id,
-                preferredEquipment = target.equipment,
-                limit = 1,
-            ).firstOrNull() ?: return@launch
+    /** Opens ranked local alternatives. Nothing changes until an option is picked. */
+    fun requestSubstitutions(target: ExerciseEntity) {
+        val option = target.toOption()
+        val available = (equipment.value?.let { setOf(it) } ?: ExerciseCatalog.equipmentTypes.toSet())
+        _substitutionTarget.value = target
+        _substitutionOptions.value = EquipmentSubstitutionEngine.rankSubstitutes(
+            target = option,
+            candidates = ExerciseCatalog.exercises.map { it.toOption() },
+            availableEquipment = available,
+            limit = 8,
+        )
+    }
 
-            _builder.value = _builder.value.map {
-                if (it.exercise.id == target.id) it.copy(exercise = substitute) else it
-            }
+    fun applySubstitution(targetId: String, substituteId: String) {
+        val substitute = ExerciseCatalog.exercises.firstOrNull { it.id == substituteId } ?: return
+        _builder.value = _builder.value.map {
+            if (it.exercise.id == targetId) it.copy(exercise = substitute) else it
         }
+        clearSubstitutions()
+    }
+
+    fun clearSubstitutions() {
+        _substitutionTarget.value = null
+        _substitutionOptions.value = emptyList()
     }
 
     fun selectExercise(exercise: ExerciseEntity) {
@@ -196,6 +283,8 @@ class WorkoutBuilderViewModel @Inject constructor(
                     sets = planned.sets,
                     reps = planned.reps,
                     targetWeightKg = planned.weightKg,
+                    restSeconds = planned.restSeconds,
+                    tempo = planned.tempo,
                 )
             }
             _draftTitle.value = template.title
@@ -203,9 +292,29 @@ class WorkoutBuilderViewModel @Inject constructor(
         }
     }
 
+    fun duplicateTemplate(templateId: String) {
+        viewModelScope.launch {
+            val template = trainingDao.findTemplate(templateId) ?: return@launch
+            val now = System.currentTimeMillis()
+            val copy = template.copy(
+                id = UUID.randomUUID().toString(),
+                title = "${template.title} Copy".take(120),
+                createdAt = now,
+                updatedAt = now,
+            )
+            persistTemplate(copy, isNew = true)
+            _scheduleNotice.value = ScheduleNotice.SCHEDULED
+        }
+    }
+
     fun deleteTemplate(templateId: String) {
         viewModelScope.launch {
-            trainingDao.deleteTemplate(templateId, userId)
+            trainingDao.deleteTemplateWithOutbox(
+                id = templateId,
+                userId = userId,
+                outbox = PlannerOutboxBuilder.templateDelete(templateId, userId),
+            )
+            syncScheduler.syncNow()
             if (_editingTemplateId.value == templateId) {
                 _editingTemplateId.value = null
             }
@@ -219,10 +328,9 @@ class WorkoutBuilderViewModel @Inject constructor(
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val existing = _editingTemplateId.value?.let { trainingDao.findTemplate(it) }
-            val id = existing?.id ?: UUID.randomUUID().toString()
-            trainingDao.upsertTemplate(
+            val templateId = persistTemplate(
                 WorkoutTemplateEntity(
-                    id = id,
+                    id = existing?.id ?: UUID.randomUUID().toString(),
                     userId = userId,
                     title = title,
                     exercisesJson = WorkoutPlanCodec.encode(items.map { it.toPlanned() }),
@@ -230,44 +338,95 @@ class WorkoutBuilderViewModel @Inject constructor(
                     createdAt = existing?.createdAt ?: now,
                     updatedAt = now,
                 ),
+                isNew = existing == null,
             )
-            _editingTemplateId.value = id
+            _editingTemplateId.value = templateId
+            _scheduleNotice.value = ScheduleNotice.SCHEDULED
         }
     }
 
-    /**
-     * Writes the current draft onto a calendar day. With an empty draft a day
-     * becomes a rest day (or toggles an existing rest day off). Completed days
-     * are never overwritten from the builder.
-     */
-    fun scheduleDay(dayEpoch: Long) {
-        viewModelScope.launch {
-            val existing = trainingDao.scheduledForDay(userId, dayEpoch).firstOrNull()
-            if (existing?.isCompleted == true) return@launch
+    private suspend fun persistTemplate(
+        template: WorkoutTemplateEntity,
+        isNew: Boolean,
+    ): String {
+        trainingDao.saveTemplateWithOutbox(
+            template = template,
+            outbox = PlannerOutboxBuilder.template(
+                template = template,
+                operation = if (isNew) "create" else "update",
+            ),
+        )
+        syncScheduler.syncNow()
+        return template.id
+    }
 
-            val items = _builder.value
-            if (items.isEmpty()) {
-                when {
-                    existing == null -> trainingDao.upsertScheduledOne(
-                        restDay(dayEpoch),
-                    )
-                    existing.isRestDay -> trainingDao.deleteScheduled(existing.id)
-                    else -> Unit
-                }
+    /**
+     * Starts a calendar write. A populated or completed day never gets
+     * overwritten implicitly: the conflict is surfaced to the athlete first.
+     */
+    fun requestSchedule(
+        dayEpoch: Long,
+        kind: ScheduleActionKind,
+        sourceId: String? = null,
+    ) {
+        viewModelScope.launch {
+            val details = pendingDetails(dayEpoch, kind, sourceId)
+                ?: return@launch
+            val existing = trainingDao.scheduledForDay(userId, dayEpoch)
+            val decision: ScheduleDecision = ScheduleEngine.decide(
+                existing = existing,
+                kind = kind.toEngineKind(),
+            )
+            if (!decision.allowed) {
+                _scheduleNotice.value = ScheduleNotice.COMPLETED_DAY_IMMUTABLE
                 return@launch
             }
-
-            trainingDao.upsertScheduledOne(
-                scheduledEntity(
-                    id = existing?.id ?: UUID.randomUUID().toString(),
-                    title = titleOrDefault(),
+            if (decision.requiresConfirmation) {
+                pendingSchedule = details
+                _scheduleConflict.value = ScheduleConflict(
+                    kind = kind,
                     dayEpoch = dayEpoch,
-                    exercises = items.map { it.toPlanned() },
-                    templateId = _editingTemplateId.value,
-                    createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                ),
-            )
+                    sourceId = sourceId,
+                    incomingTitle = details.title,
+                    existingIds = existing.filterNot { it.isCompleted }.map { it.id },
+                    existingTitles = existing.map { it.title },
+                )
+                return@launch
+            }
+            executeSchedule(details, replace = false)
         }
+    }
+
+    fun resolveScheduleConflict(replace: Boolean) {
+        val pending = pendingSchedule ?: return
+        viewModelScope.launch { executeSchedule(pending, replace) }
+    }
+
+    fun cancelScheduleConflict() {
+        pendingSchedule = null
+        _scheduleConflict.value = null
+    }
+
+    fun removeScheduled(id: String) {
+        viewModelScope.launch {
+            val entry = trainingDao.findScheduled(id) ?: return@launch
+            if (!ScheduleEngine.canMutate(entry, userId)) {
+                _scheduleNotice.value = ScheduleNotice.COMPLETED_DAY_IMMUTABLE
+                return@launch
+            }
+            trainingDao.deleteScheduledWithOutbox(
+                id = id,
+                userId = userId,
+                outbox = PlannerOutboxBuilder.scheduleDelete(id, userId),
+            )
+            syncScheduler.syncNow()
+            _scheduleNotice.value = ScheduleNotice.SCHEDULED
+            detectOverdue()
+        }
+    }
+
+    fun consumeScheduleNotice() {
+        _scheduleNotice.value = null
     }
 
     /** Schedules the draft for today and asks the route to open the coach. */
@@ -283,7 +442,11 @@ class WorkoutBuilderViewModel @Inject constructor(
                 templateId = _editingTemplateId.value,
                 createdAt = System.currentTimeMillis(),
             )
-            trainingDao.upsertScheduledOne(entity)
+            trainingDao.saveScheduledWithOutbox(
+                entry = entity,
+                outbox = PlannerOutboxBuilder.schedule(entity, "create"),
+            )
+            syncScheduler.syncNow()
             _startWorkoutId.value = entity.id
         }
     }
@@ -302,7 +465,11 @@ class WorkoutBuilderViewModel @Inject constructor(
                 templateId = template.id,
                 createdAt = System.currentTimeMillis(),
             )
-            trainingDao.upsertScheduledOne(entity)
+            trainingDao.saveScheduledWithOutbox(
+                entry = entity,
+                outbox = PlannerOutboxBuilder.schedule(entity, "create"),
+            )
+            syncScheduler.syncNow()
             _startWorkoutId.value = entity.id
         }
     }
@@ -338,6 +505,125 @@ class WorkoutBuilderViewModel @Inject constructor(
     fun refreshBanner() {
         viewModelScope.launch { detectOverdue() }
     }
+
+    private suspend fun pendingDetails(
+        dayEpoch: Long,
+        kind: ScheduleActionKind,
+        sourceId: String?,
+    ): PendingSchedule? {
+        val now = System.currentTimeMillis()
+        return when (kind) {
+            ScheduleActionKind.PLAN_DRAFT -> {
+                val exercises = _builder.value.map { it.toPlanned() }
+                if (exercises.isEmpty()) {
+                    _scheduleNotice.value = ScheduleNotice.EMPTY_DRAFT
+                    null
+                } else {
+                    PendingSchedule(
+                        kind = kind,
+                        dayEpoch = dayEpoch,
+                        sourceId = null,
+                        title = titleOrDefault(),
+                        exercises = exercises,
+                        templateId = _editingTemplateId.value,
+                        createdAt = now,
+                    )
+                }
+            }
+            ScheduleActionKind.REST_DAY -> PendingSchedule(
+                kind = kind,
+                dayEpoch = dayEpoch,
+                sourceId = null,
+                title = REST_TITLE,
+                exercises = emptyList(),
+                templateId = null,
+                createdAt = now,
+            )
+            ScheduleActionKind.MOVE,
+            ScheduleActionKind.COPY,
+            -> {
+                val source = sourceId?.let { trainingDao.findScheduled(it) }
+                    ?: run {
+                        _scheduleNotice.value = ScheduleNotice.NOT_FOUND
+                        return null
+                    }
+                if (!ScheduleEngine.canMutate(source, userId)) {
+                    _scheduleNotice.value = ScheduleNotice.COMPLETED_DAY_IMMUTABLE
+                    return null
+                }
+                PendingSchedule(
+                    kind = kind,
+                    dayEpoch = dayEpoch,
+                    sourceId = source.id,
+                    title = source.title,
+                    exercises = WorkoutPlanCodec.decode(source.exercisesJson),
+                    templateId = source.templateId,
+                    createdAt = source.createdAt,
+                )
+            }
+        }
+    }
+
+    private suspend fun executeSchedule(pending: PendingSchedule, replace: Boolean) {
+        if (replace) {
+            val open = trainingDao.scheduledForDay(userId, pending.dayEpoch)
+                .filterNot { it.isCompleted }
+            open.forEach { entry ->
+                trainingDao.deleteScheduledWithOutbox(
+                    id = entry.id,
+                    userId = userId,
+                    outbox = PlannerOutboxBuilder.scheduleDelete(entry.id, userId),
+                )
+            }
+        }
+
+        when (pending.kind) {
+            ScheduleActionKind.MOVE -> {
+                val source = pending.sourceId?.let { trainingDao.findScheduled(it) }
+                if (source == null || !ScheduleEngine.canMutate(source, userId)) {
+                    _scheduleNotice.value = ScheduleNotice.NOT_FOUND
+                    return
+                }
+                val moved = source.copy(scheduledDay = pending.dayEpoch)
+                trainingDao.deleteScheduledWithOutbox(
+                    id = source.id,
+                    userId = userId,
+                    outbox = PlannerOutboxBuilder.scheduleDelete(source.id, userId),
+                )
+                trainingDao.saveScheduledWithOutbox(
+                    entry = moved,
+                    outbox = PlannerOutboxBuilder.schedule(moved, "update"),
+                )
+            }
+            ScheduleActionKind.PLAN_DRAFT,
+            ScheduleActionKind.REST_DAY,
+            ScheduleActionKind.COPY,
+            -> {
+                val isRest = pending.kind == ScheduleActionKind.REST_DAY
+                val entity = scheduledEntity(
+                    id = UUID.randomUUID().toString(),
+                    title = pending.title,
+                    dayEpoch = pending.dayEpoch,
+                    exercises = pending.exercises,
+                    templateId = pending.templateId,
+                    createdAt = pending.createdAt,
+                ).copy(isRestDay = isRest, exercisesJson = if (isRest) null else entityExercises(pending))
+                trainingDao.saveScheduledWithOutbox(
+                    entry = entity,
+                    outbox = PlannerOutboxBuilder.schedule(entity, "create"),
+                )
+            }
+        }
+
+        pendingSchedule = null
+        _scheduleConflict.value = null
+        _scheduleNotice.value = ScheduleNotice.SCHEDULED
+        syncScheduler.syncNow()
+        detectOverdue()
+    }
+
+    private fun entityExercises(pending: PendingSchedule): String =
+        WorkoutPlanCodec.encode(pending.exercises)
 
     private suspend fun detectOverdue() {
         val today = LocalDate.now().toEpochDay()
@@ -383,10 +669,20 @@ class WorkoutBuilderViewModel @Inject constructor(
                 exercisesJson = exercisesJson,
             )
         }
-        trainingDao.upsertScheduledAll(updated)
+        trainingDao.saveScheduledAllWithOutbox(
+            entries = updated,
+            outbox = updated.map { PlannerOutboxBuilder.schedule(it, "update") },
+        )
         if (deleteOverdue) {
-            result.overdueIds.forEach { trainingDao.deleteScheduled(it) }
+            result.overdueIds.forEach { id ->
+                trainingDao.deleteScheduledWithOutbox(
+                    id = id,
+                    userId = userId,
+                    outbox = PlannerOutboxBuilder.scheduleDelete(id, userId),
+                )
+            }
         }
+        syncScheduler.syncNow()
     }
 
     private fun mergePlanJson(
@@ -407,18 +703,36 @@ class WorkoutBuilderViewModel @Inject constructor(
     private fun titleOrDefault(): String =
         _draftTitle.value.trim().ifBlank { DEFAULT_TITLE }
 
-    private fun restDay(dayEpoch: Long): ScheduledWorkoutEntity = ScheduledWorkoutEntity(
-        id = UUID.randomUUID().toString(),
-        userId = userId,
-        templateId = null,
-        title = "Rest Day",
-        scheduledDay = dayEpoch,
-        isRestDay = true,
-        isCompleted = false,
-        isKeyCompound = false,
-        exercisesJson = null,
-        createdAt = System.currentTimeMillis(),
+    private fun ExerciseEntity.toOption(): ExerciseOption = ExerciseOption(
+        id = id,
+        name = name,
+        primaryMuscle = primaryMuscle,
+        kinematicProfileType = kinematicProfileType,
+        equipment = equipment,
+        secondaryMuscles = parseJsonList(secondaryMusclesJson),
     )
+
+    private fun parseJsonList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = org.json.JSONArray(raw)
+            (0 until array.length()).map { array.getString(it) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun TempoTarget.sanitized(): TempoTarget = copy(
+        eccentricSec = eccentricSec.coerceIn(1, 12),
+        pauseSec = pauseSec.coerceIn(0, 12),
+        concentricSec = concentricSec.coerceIn(1, 12),
+    )
+
+    private fun ScheduleActionKind.toEngineKind(): ScheduleRequestKind = when (this) {
+        ScheduleActionKind.PLAN_DRAFT -> ScheduleRequestKind.PLAN_DRAFT
+        ScheduleActionKind.REST_DAY -> ScheduleRequestKind.REST_DAY
+        ScheduleActionKind.MOVE,
+        ScheduleActionKind.COPY,
+        -> ScheduleRequestKind.PLAN_DRAFT
+    }
 
     private fun scheduledEntity(
         id: String,
@@ -465,5 +779,6 @@ class WorkoutBuilderViewModel @Inject constructor(
 
     private companion object {
         const val DEFAULT_TITLE = "Custom Session"
+        const val REST_TITLE = "Rest Day"
     }
 }

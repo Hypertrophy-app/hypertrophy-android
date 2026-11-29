@@ -22,6 +22,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -40,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,14 +55,21 @@ import app.hypertrophy.core.data.catalog.ExerciseCatalog
 import app.hypertrophy.core.data.local.ExerciseEntity
 import app.hypertrophy.core.data.local.ScheduledWorkoutEntity
 import app.hypertrophy.core.data.local.WorkoutTemplateEntity
+import app.hypertrophy.core.data.plan.TempoTarget
 import app.hypertrophy.core.data.plan.WorkoutPlanCodec
 import app.hypertrophy.core.designsystem.component.PhoenixIgnitionButton
 import app.hypertrophy.core.designsystem.component.PhoenixSharedKeys
 import app.hypertrophy.core.designsystem.component.sharedFireElement
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
+import app.hypertrophy.feature.workout.R
 import app.hypertrophy.feature.workout.BuilderExercise
+import app.hypertrophy.feature.workout.ScheduleActionKind
+import app.hypertrophy.feature.workout.ScheduleConflict
+import app.hypertrophy.feature.workout.ScheduleNotice
 import app.hypertrophy.feature.workout.WorkoutBuilderViewModel
+import app.hypertrophy.feature.workout.engine.RankedSubstitution
+import app.hypertrophy.feature.workout.engine.SubstitutionReason
 import java.time.LocalDate
 
 @Composable
@@ -76,6 +87,10 @@ fun WorkoutBuilderRoute(
     val draftTitle by viewModel.draftTitle.collectAsStateWithLifecycle()
     val editingTemplateId by viewModel.editingTemplateId.collectAsStateWithLifecycle()
     val startWorkoutId by viewModel.startWorkoutId.collectAsStateWithLifecycle()
+    val conflict by viewModel.scheduleConflict.collectAsStateWithLifecycle()
+    val notice by viewModel.scheduleNotice.collectAsStateWithLifecycle()
+    val substitutionTarget by viewModel.substitutionTarget.collectAsStateWithLifecycle()
+    val substitutions by viewModel.substitutionOptions.collectAsStateWithLifecycle()
 
     LaunchedEffect(startWorkoutId) {
         val workoutId = startWorkoutId ?: return@LaunchedEffect
@@ -91,6 +106,8 @@ fun WorkoutBuilderRoute(
         draftTitle = draftTitle,
         isEditingTemplate = editingTemplateId != null,
         overdueCount = banner?.overdueIds?.size ?: 0,
+        notice = notice,
+        onDismissNotice = viewModel::consumeScheduleNotice,
         onShiftWeek = viewModel::applyShiftWeekPlusOneDay,
         onMergeToday = viewModel::applyMergeKeyCompoundToday,
         onQueryChange = viewModel::setQuery,
@@ -102,16 +119,39 @@ fun WorkoutBuilderRoute(
         onSetsChange = viewModel::updateSets,
         onRepsChange = viewModel::updateReps,
         onWeightChange = viewModel::updateWeight,
-        onSubstitute = viewModel::substituteExercise,
+        onRestChange = viewModel::updateRest,
+        onTempoChange = viewModel::updateTempo,
+        onMoveExercise = viewModel::reorderExercise,
+        onRequestSubstitutions = viewModel::requestSubstitutions,
         onTitleChange = viewModel::setDraftTitle,
         onNewDraft = viewModel::newDraft,
         onSaveTemplate = viewModel::saveTemplate,
         onStartNow = viewModel::startBuilderToday,
         onLoadTemplate = viewModel::loadTemplate,
         onStartTemplate = viewModel::startTemplateToday,
+        onDuplicateTemplate = viewModel::duplicateTemplate,
         onDeleteTemplate = viewModel::deleteTemplate,
-        onScheduleDay = viewModel::scheduleDay,
+        onScheduleDay = viewModel::requestSchedule,
+        onRemoveScheduled = viewModel::removeScheduled,
     )
+
+    if (conflict != null) {
+        ScheduleConflictDialog(
+            conflict = conflict!!,
+            onAddAlongside = { viewModel.resolveScheduleConflict(replace = false) },
+            onReplace = { viewModel.resolveScheduleConflict(replace = true) },
+            onCancel = viewModel::cancelScheduleConflict,
+        )
+    }
+
+    if (substitutionTarget != null) {
+        SubstitutionDialog(
+            exerciseName = substitutionTarget!!.name,
+            options = substitutions,
+            onPick = { viewModel.applySubstitution(substitutionTarget!!.id, it) },
+            onDismiss = viewModel::clearSubstitutions,
+        )
+    }
 
     selected?.let { exercise ->
         ExerciseDetailSheet(
@@ -131,6 +171,8 @@ fun WorkoutBuilderScreen(
     draftTitle: String,
     isEditingTemplate: Boolean,
     overdueCount: Int,
+    notice: ScheduleNotice?,
+    onDismissNotice: () -> Unit,
     onShiftWeek: () -> Unit,
     onMergeToday: () -> Unit,
     onQueryChange: (String) -> Unit,
@@ -142,21 +184,28 @@ fun WorkoutBuilderScreen(
     onSetsChange: (String, Int) -> Unit,
     onRepsChange: (String, Int) -> Unit,
     onWeightChange: (String, Double) -> Unit,
-    onSubstitute: (ExerciseEntity) -> Unit,
+    onRestChange: (String, Int) -> Unit,
+    onTempoChange: (String, TempoTarget) -> Unit,
+    onMoveExercise: (String, Int) -> Unit,
+    onRequestSubstitutions: (ExerciseEntity) -> Unit,
     onTitleChange: (String) -> Unit,
     onNewDraft: () -> Unit,
     onSaveTemplate: () -> Unit,
     onStartNow: () -> Unit,
     onLoadTemplate: (String) -> Unit,
     onStartTemplate: (String) -> Unit,
+    onDuplicateTemplate: (String) -> Unit,
     onDeleteTemplate: (String) -> Unit,
-    onScheduleDay: (Long) -> Unit,
+    onScheduleDay: (Long, ScheduleActionKind, String?) -> Unit,
+    onRemoveScheduled: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPhoenixColors.current
     var search by remember { mutableStateOf("") }
     var activeMuscle by remember { mutableStateOf<String?>(null) }
     var activeEquipment by remember { mutableStateOf<String?>(null) }
+    var selectedDay by remember { mutableStateOf(LocalDate.now().toEpochDay()) }
+    var pendingTarget by remember { mutableStateOf<Pair<ScheduleActionKind, String>?>(null) }
 
     LazyColumn(
         modifier = modifier
@@ -168,6 +217,11 @@ fun WorkoutBuilderScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
     ) {
+        if (notice != null) {
+            item {
+                NoticeBanner(notice = notice, onDismiss = onDismissNotice)
+            }
+        }
         if (overdueCount > 0) {
             item {
                 RescheduleBanner(
@@ -179,7 +233,34 @@ fun WorkoutBuilderScreen(
         }
 
         item {
-            WeeklyStrip(schedule = schedule, onScheduleDay = onScheduleDay)
+            WeeklyStrip(
+                schedule = schedule,
+                selectedDay = selectedDay,
+                pendingTarget = pendingTarget,
+                onDayClick = { day ->
+                    val pending = pendingTarget
+                    if (pending != null) {
+                        onScheduleDay(day, pending.first, pending.second)
+                        pendingTarget = null
+                    } else {
+                        selectedDay = day
+                    }
+                },
+            )
+        }
+
+        item {
+            SelectedDayPanel(
+                dayEpoch = selectedDay,
+                schedule = schedule,
+                pendingTarget = pendingTarget,
+                onPlanDraft = { onScheduleDay(selectedDay, ScheduleActionKind.PLAN_DRAFT, null) },
+                onMarkRest = { onScheduleDay(selectedDay, ScheduleActionKind.REST_DAY, null) },
+                onMove = { id -> pendingTarget = ScheduleActionKind.MOVE to id },
+                onCopy = { id -> pendingTarget = ScheduleActionKind.COPY to id },
+                onRemove = onRemoveScheduled,
+                onCancelTarget = { pendingTarget = null },
+            )
         }
 
         if (templates.isNotEmpty()) {
@@ -188,6 +269,7 @@ fun WorkoutBuilderScreen(
                     templates = templates,
                     onLoad = onLoadTemplate,
                     onStart = onStartTemplate,
+                    onDuplicate = onDuplicateTemplate,
                     onDelete = onDeleteTemplate,
                 )
             }
@@ -206,7 +288,10 @@ fun WorkoutBuilderScreen(
                 onSetsChange = onSetsChange,
                 onRepsChange = onRepsChange,
                 onWeightChange = onWeightChange,
-                onSubstitute = onSubstitute,
+                onRestChange = onRestChange,
+                onTempoChange = onTempoChange,
+                onMoveExercise = onMoveExercise,
+                onSubstitute = onRequestSubstitutions,
             )
         }
 
@@ -217,7 +302,7 @@ fun WorkoutBuilderScreen(
                     search = it
                     onQueryChange(it)
                 },
-                label = { Text("Search exercises") },
+                label = { Text(stringResource(R.string.planner_search_exercises)) },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -227,7 +312,7 @@ fun WorkoutBuilderScreen(
                 item {
                     AssistChip(
                         onClick = { activeMuscle = null; onMuscleFilter(null) },
-                        label = { Text("All muscles") },
+                        label = { Text(stringResource(R.string.planner_all_muscles)) },
                         modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
@@ -249,7 +334,7 @@ fun WorkoutBuilderScreen(
                 item {
                     AssistChip(
                         onClick = { activeEquipment = null; onEquipmentFilter(null) },
-                        label = { Text("Any equipment") },
+                        label = { Text(stringResource(R.string.planner_any_equipment)) },
                         modifier = Modifier.heightIn(min = 48.dp),
                     )
                 }
@@ -277,6 +362,34 @@ fun WorkoutBuilderScreen(
 }
 
 @Composable
+private fun NoticeBanner(notice: ScheduleNotice, onDismiss: () -> Unit) {
+    val colors = LocalPhoenixColors.current
+    val message = when (notice) {
+        ScheduleNotice.COMPLETED_DAY_IMMUTABLE -> stringResource(R.string.planner_notice_completed)
+        ScheduleNotice.EMPTY_DRAFT -> stringResource(R.string.planner_notice_empty)
+        ScheduleNotice.SCHEDULED -> stringResource(R.string.planner_notice_scheduled)
+        ScheduleNotice.NOT_FOUND -> stringResource(R.string.planner_notice_not_found)
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = colors.elevated)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(message, color = colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
+            Spacer(modifier = Modifier.weight(1f))
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.planner_cancel), color = colors.textSecondary)
+            }
+        }
+    }
+}
+
+@Composable
 private fun RescheduleBanner(
     overdueCount: Int,
     onShiftWeek: () -> Unit,
@@ -289,17 +402,17 @@ private fun RescheduleBanner(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = "$overdueCount uncompleted session${if (overdueCount == 1) "" else "s"} from earlier this week",
+                text = stringResource(R.string.planner_overdue_count, overdueCount),
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onShiftWeek, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Shift Week +1 Day", color = colors.emberOrange)
+                    Text(stringResource(R.string.planner_shift_week), color = colors.emberOrange)
                 }
                 TextButton(onClick = onMergeToday, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Merge Key Compound Lifts Today", color = colors.solarGold)
+                    Text(stringResource(R.string.planner_merge_today), color = colors.solarGold)
                 }
             }
         }
@@ -309,17 +422,24 @@ private fun RescheduleBanner(
 @Composable
 private fun WeeklyStrip(
     schedule: List<ScheduledWorkoutEntity>,
-    onScheduleDay: (Long) -> Unit,
+    selectedDay: Long,
+    pendingTarget: Pair<ScheduleActionKind, String>?,
+    onDayClick: (Long) -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
     val today = remember { LocalDate.now() }
     val monday = remember(today) { today.minusDays((today.dayOfWeek.value - 1).toLong()) }
     val days = remember(monday) { (0L..6L).map { monday.plusDays(it) } }
     val byDay = remember(schedule) { schedule.groupBy { it.scheduledDay } }
+    val hint = if (pendingTarget != null) {
+        stringResource(R.string.planner_choose_target_day, pendingTarget.second)
+    } else {
+        stringResource(R.string.planner_week_hint)
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "THIS WEEK",
+            text = stringResource(R.string.planner_this_week),
             style = MaterialTheme.typography.titleSmall,
             color = colors.emberOrange,
         )
@@ -330,10 +450,22 @@ private fun WeeklyStrip(
                 val isToday = day == today
                 val isRest = primary?.isRestDay == true
                 val isDone = primary?.isCompleted == true
+                val isSelected = day.toEpochDay() == selectedDay
+                val label = if (isToday) {
+                    stringResource(R.string.planner_today)
+                } else {
+                    day.dayOfWeek.name.take(3)
+                }
+                val description = if (pendingTarget != null) {
+                    stringResource(R.string.planner_plan_day, day.toString())
+                } else {
+                    stringResource(R.string.planner_select_day, day.toString())
+                }
 
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = when {
+                            isSelected -> colors.elevated
                             isDone -> colors.solarGold.copy(alpha = 0.18f)
                             isRest -> colors.elevated
                             else -> colors.surface
@@ -343,10 +475,8 @@ private fun WeeklyStrip(
                     modifier = Modifier
                         .width(92.dp)
                         .height(108.dp)
-                        .clickable(
-                            onClick = { onScheduleDay(day.toEpochDay()) },
-                            onClickLabel = "Plan workout for $day",
-                        ),
+                        .clickable(onClick = { onDayClick(day.toEpochDay()) }, onClickLabel = description)
+                        .semantics { contentDescription = description },
                 ) {
                     Column(
                         modifier = Modifier
@@ -355,7 +485,7 @@ private fun WeeklyStrip(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            text = if (isToday) "TODAY" else day.dayOfWeek.name.take(3),
+                            text = label,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isToday) colors.solarGold else colors.textSecondary,
                         )
@@ -366,8 +496,8 @@ private fun WeeklyStrip(
                         )
                         Text(
                             text = when {
-                                primary == null -> "Assign"
-                                isRest -> "Rest"
+                                primary == null -> stringResource(R.string.planner_assign)
+                                isRest -> stringResource(R.string.planner_rest)
                                 else -> primary.title
                             },
                             style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 15.sp),
@@ -377,10 +507,10 @@ private fun WeeklyStrip(
                         )
                         Text(
                             text = when {
-                                entries.size > 1 -> "+${entries.size - 1} more"
-                                isDone -> "Completed"
-                                primary == null -> "Tap to plan"
-                                else -> "Tap to replace"
+                                entries.size > 1 -> stringResource(R.string.planner_more_count, entries.size - 1)
+                                isDone -> stringResource(R.string.planner_completed)
+                                primary == null -> stringResource(R.string.planner_tap_to_plan)
+                                else -> stringResource(R.string.planner_tap_to_replace)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isDone) colors.solarGold else colors.textSecondary,
@@ -391,7 +521,7 @@ private fun WeeklyStrip(
             }
         }
         Text(
-            text = "Tap a day to schedule the draft. With no exercises, a tap marks rest.",
+            text = hint,
             style = MaterialTheme.typography.labelSmall,
             color = colors.textSecondary,
         )
@@ -399,16 +529,186 @@ private fun WeeklyStrip(
 }
 
 @Composable
+private fun SelectedDayPanel(
+    dayEpoch: Long,
+    schedule: List<ScheduledWorkoutEntity>,
+    pendingTarget: Pair<ScheduleActionKind, String>?,
+    onPlanDraft: () -> Unit,
+    onMarkRest: () -> Unit,
+    onMove: (String) -> Unit,
+    onCopy: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onCancelTarget: () -> Unit,
+) {
+    val colors = LocalPhoenixColors.current
+    val entries = remember(dayEpoch, schedule) {
+        schedule.filter { it.scheduledDay == dayEpoch }
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = colors.surface)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "${stringResource(R.string.planner_selected_day)}: ${LocalDate.ofEpochDay(dayEpoch)}",
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.emberOrange,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onPlanDraft,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.planner_plan_draft_here), color = colors.textPrimary)
+                }
+                OutlinedButton(
+                    onClick = onMarkRest,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.planner_mark_rest_day), color = colors.textPrimary)
+                }
+            }
+            if (entries.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.planner_empty_day),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+            }
+            entries.forEach { entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(entry.title, color = colors.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = when {
+                                entry.isRestDay -> stringResource(R.string.planner_rest)
+                                entry.isCompleted -> stringResource(R.string.planner_completed)
+                                else -> WorkoutPlanCodec.decode(entry.exercisesJson).size.toString()
+                            },
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    if (!entry.isCompleted) {
+                        TextButton(onClick = { onMove(entry.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.planner_move), color = colors.solarGold)
+                        }
+                        TextButton(onClick = { onCopy(entry.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.planner_copy), color = colors.emberOrange)
+                        }
+                        TextButton(onClick = { onRemove(entry.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(stringResource(R.string.planner_remove), color = colors.formErrorCrimson)
+                        }
+                    }
+                }
+            }
+            if (pendingTarget != null) {
+                TextButton(onClick = onCancelTarget, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.planner_cancel_target), color = colors.textSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScheduleConflictDialog(
+    conflict: ScheduleConflict,
+    onAddAlongside: () -> Unit,
+    onReplace: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val message = stringResource(
+        R.string.planner_conflict_message,
+        LocalDate.ofEpochDay(conflict.dayEpoch).toString(),
+        conflict.existingTitles.joinToString(),
+    )
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.planner_conflict_title)) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(onClick = onAddAlongside, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.planner_add_alongside))
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onReplace, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.planner_replace_day))
+                }
+                TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.planner_cancel))
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun SubstitutionDialog(
+    exerciseName: String,
+    options: List<RankedSubstitution>,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.planner_substitution_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.planner_substitution_message, exerciseName))
+                options.forEach { option ->
+                    TextButton(
+                        onClick = { onPick(option.option.id) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Column {
+                            Text("${option.option.name} (${option.option.equipment})")
+                            Text(reasonLabel(option.reason), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.planner_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun reasonLabel(reason: SubstitutionReason): String = when (reason) {
+    SubstitutionReason.SAME_MUSCLE_AND_KINEMATIC -> stringResource(R.string.planner_reason_same_muscle_kinematic)
+    SubstitutionReason.SAME_MUSCLE -> stringResource(R.string.planner_reason_same_muscle)
+    SubstitutionReason.SAME_KINEMATIC -> stringResource(R.string.planner_reason_same_kinematic)
+    SubstitutionReason.SECONDARY_MUSCLE -> stringResource(R.string.planner_reason_secondary_muscle)
+    SubstitutionReason.DIFFERENT_MOVEMENT -> stringResource(R.string.planner_reason_different_movement)
+    SubstitutionReason.NONE -> stringResource(R.string.planner_reason_none)
+}
+
+@Composable
 private fun TemplatesSection(
     templates: List<WorkoutTemplateEntity>,
     onLoad: (String) -> Unit,
     onStart: (String) -> Unit,
+    onDuplicate: (String) -> Unit,
     onDelete: (String) -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "TEMPLATES",
+            text = stringResource(R.string.planner_templates),
             style = MaterialTheme.typography.titleSmall,
             color = colors.emberOrange,
         )
@@ -430,7 +730,11 @@ private fun TemplatesSection(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${plan.size} exercises | ${plan.sumOf { it.sets }} sets",
+                            text = stringResource(
+                                R.string.planner_exercise_sets,
+                                plan.size,
+                                plan.sumOf { it.sets },
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textSecondary,
                         )
@@ -440,19 +744,25 @@ private fun TemplatesSection(
                                 onClick = { onLoad(template.id) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text("LOAD", color = colors.solarGold)
+                                Text(stringResource(R.string.planner_load), color = colors.solarGold)
                             }
                             TextButton(
                                 onClick = { onStart(template.id) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text("START", color = colors.emberOrange)
+                                Text(stringResource(R.string.planner_start), color = colors.emberOrange)
+                            }
+                            TextButton(
+                                onClick = { onDuplicate(template.id) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.planner_duplicate), color = colors.textPrimary)
                             }
                             TextButton(
                                 onClick = { onDelete(template.id) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text("DELETE", color = colors.formErrorCrimson)
+                                Text(stringResource(R.string.planner_delete), color = colors.formErrorCrimson)
                             }
                         }
                     }
@@ -475,6 +785,9 @@ private fun BuilderSection(
     onSetsChange: (String, Int) -> Unit,
     onRepsChange: (String, Int) -> Unit,
     onWeightChange: (String, Double) -> Unit,
+    onRestChange: (String, Int) -> Unit,
+    onTempoChange: (String, TempoTarget) -> Unit,
+    onMoveExercise: (String, Int) -> Unit,
     onSubstitute: (ExerciseEntity) -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
@@ -484,21 +797,23 @@ private fun BuilderSection(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (isEditingTemplate) "EDITING TEMPLATE" else "DRAFT SESSION",
+                text = stringResource(
+                    if (isEditingTemplate) R.string.planner_editing_template else R.string.planner_draft_session,
+                ),
                 style = MaterialTheme.typography.titleSmall,
                 color = colors.emberOrange,
                 modifier = Modifier.weight(1f),
             )
             if (builder.isNotEmpty() || draftTitle.isNotBlank()) {
                 TextButton(onClick = onNewDraft, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("NEW", color = colors.textSecondary)
+                    Text(stringResource(R.string.planner_new), color = colors.textSecondary)
                 }
             }
         }
 
         if (builder.isEmpty()) {
             Text(
-                text = "Add exercises below to build a session. Save it as a template, start it now, or tap a day above.",
+                text = stringResource(R.string.planner_builder_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
             )
@@ -513,6 +828,9 @@ private fun BuilderSection(
                     onSets = { onSetsChange(item.exercise.id, it) },
                     onReps = { onRepsChange(item.exercise.id, it) },
                     onWeight = { onWeightChange(item.exercise.id, it) },
+                    onRest = { onRestChange(item.exercise.id, it) },
+                    onTempo = { onTempoChange(item.exercise.id, it) },
+                    onMove = { onMoveExercise(item.exercise.id, it) },
                     onSubstitute = { onSubstitute(item.exercise) },
                 )
             }
@@ -521,8 +839,8 @@ private fun BuilderSection(
         OutlinedTextField(
             value = draftTitle,
             onValueChange = onTitleChange,
-            label = { Text("Session title") },
-            placeholder = { Text("Custom Session") },
+            label = { Text(stringResource(R.string.planner_session_title)) },
+            placeholder = { Text(stringResource(R.string.planner_default_title)) },
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -537,13 +855,15 @@ private fun BuilderSection(
                     .height(56.dp),
             ) {
                 Text(
-                    text = if (isEditingTemplate) "Update template" else "Save template",
+                    text = stringResource(
+                        if (isEditingTemplate) R.string.planner_update_template else R.string.planner_save_template,
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.textPrimary,
                 )
             }
             PhoenixIgnitionButton(
-                text = "Start now",
+                text = stringResource(R.string.planner_start_now),
                 onClick = onStartNow,
                 modifier = Modifier.weight(1f),
             )
@@ -558,11 +878,14 @@ private fun ExerciseRow(
     onAdd: () -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
+    val description = stringResource(R.string.planner_view_details, exercise.name)
     Card(
         colors = CardDefaults.cardColors(containerColor = colors.surface),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick, onClickLabel = "View ${exercise.name}"),
+            .heightIn(min = 72.dp)
+            .clickable(onClick = onClick, onClickLabel = description)
+            .semantics { contentDescription = description },
     ) {
         Row(
             modifier = Modifier
@@ -579,7 +902,7 @@ private fun ExerciseRow(
                 )
             }
             TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Add", color = colors.emberOrange)
+                Text(stringResource(R.string.planner_add), color = colors.emberOrange)
             }
         }
     }
@@ -592,6 +915,9 @@ private fun BuilderCard(
     onSets: (Int) -> Unit,
     onReps: (Int) -> Unit,
     onWeight: (Double) -> Unit,
+    onRest: (Int) -> Unit,
+    onTempo: (TempoTarget) -> Unit,
+    onMove: (Int) -> Unit,
     onSubstitute: () -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
@@ -604,47 +930,112 @@ private fun BuilderCard(
             weightDraft = item.targetWeightKg.toString()
         }
     }
+    val restLabel = stringResource(R.string.planner_rest_seconds)
+    val tempoLabel = stringResource(R.string.planner_tempo)
+    val upLabel = stringResource(R.string.planner_move_up)
+    val downLabel = stringResource(R.string.planner_move_down)
 
     Card(
         colors = CardDefaults.cardColors(containerColor = colors.elevated),
-        modifier = Modifier.width(210.dp),
+        modifier = Modifier.width(230.dp),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(item.exercise.name, color = colors.textPrimary, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    item.exercise.name,
+                    color = colors.textPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = { onMove(-1) },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .semantics { contentDescription = upLabel },
+                ) {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = upLabel, tint = colors.textPrimary)
+                }
+                IconButton(
+                    onClick = { onMove(1) },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .semantics { contentDescription = downLabel },
+                ) {
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = downLabel, tint = colors.textPrimary)
+                }
+            }
             Spacer(modifier = Modifier.height(4.dp))
-            StepperRow("Sets", item.sets, onSets)
-            StepperRow("Reps", item.reps, onReps)
+            StepperRow(stringResource(R.string.planner_sets), item.sets, onSets)
+            StepperRow(stringResource(R.string.planner_reps), item.reps, onReps)
+            StepperRow(restLabel, item.restSeconds, onRest, 15)
             OutlinedTextField(
                 value = weightDraft,
                 onValueChange = {
                     weightDraft = it
                     it.toDoubleOrNull()?.let(onWeight)
                 },
-                label = { Text("Target kg") },
+                label = { Text(stringResource(R.string.planner_target_kg)) },
                 textStyle = PhoenixMonoTextStyle.copy(fontSize = 16.sp, lineHeight = 20.sp),
                 modifier = Modifier.fillMaxWidth(),
             )
-            TextButton(onClick = onSubstitute, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("1-Tap Substitute", color = colors.emberOrange)
+            TextButton(
+                onClick = {
+                    val presets = listOf(
+                        TempoTarget(3, 1, 1),
+                        TempoTarget(4, 0, 2),
+                        TempoTarget(2, 0, 1),
+                        TempoTarget(5, 2, 2),
+                    )
+                    val index = presets.indexOf(item.tempo)
+                    onTempo(presets[(index + 1) % presets.size])
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) {
+                Text("$tempoLabel: ${item.tempo.label}", color = colors.solarGold)
             }
-            TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Remove", color = colors.formErrorCrimson)
+            TextButton(
+                onClick = onSubstitute,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.planner_substitutes), color = colors.emberOrange)
+            }
+            TextButton(
+                onClick = onRemove,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.planner_remove), color = colors.formErrorCrimson)
             }
         }
     }
 }
 
 @Composable
-private fun StepperRow(label: String, value: Int, onChange: (Int) -> Unit) {
+private fun StepperRow(
+    label: String,
+    value: Int,
+    onChange: (Int) -> Unit,
+    step: Int = 1,
+) {
     val colors = LocalPhoenixColors.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val decreaseLabel = stringResource(R.string.planner_decrease, label)
+    val increaseLabel = stringResource(R.string.planner_increase, label)
+    Row(
+        modifier = Modifier.heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, color = colors.textSecondary, style = MaterialTheme.typography.labelMedium)
         Spacer(modifier = Modifier.weight(1f))
         IconButton(
-            onClick = { onChange(value - 1) },
+            onClick = { onChange(value - step) },
             modifier = Modifier
                 .size(48.dp)
-                .semantics { contentDescription = "Decrease $label" },
+                .semantics { contentDescription = decreaseLabel },
         ) {
             Text(
                 text = "\u2212",
@@ -652,14 +1043,20 @@ private fun StepperRow(label: String, value: Int, onChange: (Int) -> Unit) {
                 color = colors.textPrimary,
             )
         }
-        Text("$value", style = PhoenixMonoTextStyle.copy(fontSize = 16.sp, lineHeight = 20.sp), color = colors.textPrimary)
+        Text(
+            text = value.toString(),
+            style = PhoenixMonoTextStyle.copy(fontSize = 16.sp, lineHeight = 20.sp),
+            color = colors.textPrimary,
+        )
         IconButton(
-            onClick = { onChange(value + 1) },
-            modifier = Modifier.size(48.dp),
+            onClick = { onChange(value + step) },
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = increaseLabel },
         ) {
             Icon(
                 Icons.Filled.Add,
-                contentDescription = "Increase $label",
+                contentDescription = increaseLabel,
                 tint = colors.textPrimary,
             )
         }

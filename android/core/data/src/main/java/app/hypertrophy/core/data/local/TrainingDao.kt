@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -67,10 +68,47 @@ interface TrainingDao {
     suspend fun deleteTemplate(id: String, userId: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun enqueueOutbox(entry: SyncOutboxEntity)
+
+    @Transaction
+    suspend fun saveTemplateWithOutbox(template: WorkoutTemplateEntity, outbox: SyncOutboxEntity) {
+        upsertTemplate(template)
+        enqueueOutbox(outbox)
+    }
+
+    @Transaction
+    suspend fun deleteTemplateWithOutbox(
+        id: String,
+        userId: String,
+        outbox: SyncOutboxEntity,
+    ) {
+        deleteTemplate(id, userId)
+        enqueueOutbox(outbox)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertScheduledOne(entry: ScheduledWorkoutEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertScheduledAll(entries: List<ScheduledWorkoutEntity>)
+
+    @Transaction
+    suspend fun saveScheduledWithOutbox(
+        entry: ScheduledWorkoutEntity,
+        outbox: SyncOutboxEntity,
+    ) {
+        upsertScheduledOne(entry)
+        enqueueOutbox(outbox)
+    }
+
+    @Transaction
+    suspend fun saveScheduledAllWithOutbox(
+        entries: List<ScheduledWorkoutEntity>,
+        outbox: List<SyncOutboxEntity>,
+    ) {
+        upsertScheduledAll(entries)
+        outbox.forEach { enqueueOutbox(it) }
+    }
 
     @Query("SELECT * FROM scheduled_workouts WHERE user_id = :userId ORDER BY scheduled_day ASC")
     fun observeSchedule(userId: String): Flow<List<ScheduledWorkoutEntity>>
@@ -114,6 +152,25 @@ interface TrainingDao {
 
     @Query("DELETE FROM scheduled_workouts WHERE id = :id")
     suspend fun deleteScheduled(id: String)
+
+    @Query("DELETE FROM scheduled_workouts WHERE id = :id AND user_id = :userId")
+    suspend fun deleteScheduledForUser(id: String, userId: String)
+
+    @Transaction
+    suspend fun deleteScheduledWithOutbox(
+        id: String,
+        userId: String,
+        outbox: SyncOutboxEntity,
+    ) {
+        deleteScheduledForUser(id, userId)
+        enqueueOutbox(outbox)
+    }
+
+    @Query(
+        "DELETE FROM scheduled_workouts WHERE user_id = :userId AND scheduled_day = :epochDay " +
+            "AND is_completed = 0",
+    )
+    suspend fun deleteOpenForDay(userId: String, epochDay: Long)
 
     @Query(
         "UPDATE scheduled_workouts SET is_completed = 1 " +
