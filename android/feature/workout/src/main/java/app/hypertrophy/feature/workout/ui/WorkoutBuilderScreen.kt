@@ -69,6 +69,8 @@ import app.hypertrophy.feature.workout.ScheduleConflict
 import app.hypertrophy.feature.workout.ScheduleNotice
 import app.hypertrophy.feature.workout.WorkoutBuilderViewModel
 import app.hypertrophy.feature.workout.engine.RankedSubstitution
+import app.hypertrophy.feature.workout.engine.RescheduleReason
+import app.hypertrophy.feature.workout.engine.RescheduleSuggestion
 import app.hypertrophy.feature.workout.engine.SubstitutionReason
 import java.time.LocalDate
 
@@ -81,7 +83,7 @@ fun WorkoutBuilderRoute(
     val builder by viewModel.builder.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     val schedule by viewModel.schedule.collectAsStateWithLifecycle()
-    val banner by viewModel.banner.collectAsStateWithLifecycle()
+    val suggestion by viewModel.banner.collectAsStateWithLifecycle()
     val selected by viewModel.selectedExercise.collectAsStateWithLifecycle()
     val modelFile by viewModel.modelFile.collectAsStateWithLifecycle()
     val draftTitle by viewModel.draftTitle.collectAsStateWithLifecycle()
@@ -91,6 +93,7 @@ fun WorkoutBuilderRoute(
     val notice by viewModel.scheduleNotice.collectAsStateWithLifecycle()
     val substitutionTarget by viewModel.substitutionTarget.collectAsStateWithLifecycle()
     val substitutions by viewModel.substitutionOptions.collectAsStateWithLifecycle()
+    var showRescheduleDays by remember { mutableStateOf(false) }
 
     LaunchedEffect(startWorkoutId) {
         val workoutId = startWorkoutId ?: return@LaunchedEffect
@@ -105,11 +108,12 @@ fun WorkoutBuilderRoute(
         schedule = schedule,
         draftTitle = draftTitle,
         isEditingTemplate = editingTemplateId != null,
-        overdueCount = banner?.overdueIds?.size ?: 0,
+        suggestion = suggestion,
         notice = notice,
         onDismissNotice = viewModel::consumeScheduleNotice,
-        onShiftWeek = viewModel::applyShiftWeekPlusOneDay,
-        onMergeToday = viewModel::applyMergeKeyCompoundToday,
+        onAcceptSuggestion = viewModel::acceptSuggestion,
+        onDismissSuggestion = viewModel::dismissSuggestion,
+        onRescheduleSuggestion = { showRescheduleDays = true },
         onQueryChange = viewModel::setQuery,
         onMuscleFilter = viewModel::setMuscle,
         onEquipmentFilter = viewModel::setEquipment,
@@ -153,6 +157,17 @@ fun WorkoutBuilderRoute(
         )
     }
 
+    if (showRescheduleDays && suggestion != null) {
+        RescheduleDayDialog(
+            schedule = schedule,
+            onPick = { day ->
+                showRescheduleDays = false
+                viewModel.rescheduleSuggestionTo(day)
+            },
+            onDismiss = { showRescheduleDays = false },
+        )
+    }
+
     selected?.let { exercise ->
         ExerciseDetailSheet(
             exercise = exercise,
@@ -170,11 +185,12 @@ fun WorkoutBuilderScreen(
     schedule: List<ScheduledWorkoutEntity>,
     draftTitle: String,
     isEditingTemplate: Boolean,
-    overdueCount: Int,
+    suggestion: RescheduleSuggestion?,
     notice: ScheduleNotice?,
     onDismissNotice: () -> Unit,
-    onShiftWeek: () -> Unit,
-    onMergeToday: () -> Unit,
+    onAcceptSuggestion: () -> Unit,
+    onDismissSuggestion: () -> Unit,
+    onRescheduleSuggestion: () -> Unit,
     onQueryChange: (String) -> Unit,
     onMuscleFilter: (String?) -> Unit,
     onEquipmentFilter: (String?) -> Unit,
@@ -222,12 +238,13 @@ fun WorkoutBuilderScreen(
                 NoticeBanner(notice = notice, onDismiss = onDismissNotice)
             }
         }
-        if (overdueCount > 0) {
+        if (suggestion != null) {
             item {
                 RescheduleBanner(
-                    overdueCount = overdueCount,
-                    onShiftWeek = onShiftWeek,
-                    onMergeToday = onMergeToday,
+                    suggestion = suggestion,
+                    onAccept = onAcceptSuggestion,
+                    onDismiss = onDismissSuggestion,
+                    onReschedule = onRescheduleSuggestion,
                 )
             }
         }
@@ -391,32 +408,91 @@ private fun NoticeBanner(notice: ScheduleNotice, onDismiss: () -> Unit) {
 
 @Composable
 private fun RescheduleBanner(
-    overdueCount: Int,
-    onShiftWeek: () -> Unit,
-    onMergeToday: () -> Unit,
+    suggestion: RescheduleSuggestion,
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit,
+    onReschedule: () -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
+    val reason = when (suggestion.reason) {
+        RescheduleReason.NEXT_OPEN_DAY -> stringResource(R.string.planner_suggestion_reason_next)
+        RescheduleReason.REST_DAY_AVOIDED -> stringResource(R.string.planner_suggestion_reason_rest)
+        RescheduleReason.MUSCLE_RECOVERY -> stringResource(R.string.planner_suggestion_reason_recovery)
+    }
     Card(
         colors = CardDefaults.cardColors(containerColor = colors.elevated),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = stringResource(R.string.planner_overdue_count, overdueCount),
+                text = stringResource(R.string.planner_suggestion_count, suggestion.overdueIds.size),
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
             )
+            Text(reason, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+            Text(
+                text = stringResource(
+                    R.string.planner_suggestion_target,
+                    LocalDate.ofEpochDay(suggestion.targetDayEpoch).toString(),
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.solarGold,
+            )
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onShiftWeek, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.planner_shift_week), color = colors.emberOrange)
+                TextButton(onClick = onAccept, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.planner_accept), color = colors.emberOrange)
                 }
-                TextButton(onClick = onMergeToday, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.planner_merge_today), color = colors.solarGold)
+                TextButton(onClick = onReschedule, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.planner_reschedule), color = colors.solarGold)
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.planner_dismiss), color = colors.textSecondary)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun RescheduleDayDialog(
+    schedule: List<ScheduledWorkoutEntity>,
+    onPick: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalPhoenixColors.current
+    val today = remember { LocalDate.now() }
+    val byDay = remember(schedule) { schedule.groupBy { it.scheduledDay } }
+    val days = remember(today) {
+        (0L..13L).map { today.plusDays(it) }
+            .filterNot { day ->
+                val entries = byDay[day.toEpochDay()].orEmpty()
+                entries.any { it.isCompleted || it.isRestDay }
+            }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.planner_reschedule_title)) },
+        text = {
+            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                items(days, key = { it.toEpochDay() }) { day ->
+                    TextButton(
+                        onClick = { onPick(day.toEpochDay()) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Text(day.toString(), color = colors.textPrimary)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.planner_cancel))
+            }
+        },
+    )
 }
 
 @Composable

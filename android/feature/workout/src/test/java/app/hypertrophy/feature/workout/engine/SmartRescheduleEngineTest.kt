@@ -1,6 +1,8 @@
 package app.hypertrophy.feature.workout.engine
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,6 +21,114 @@ class SmartRescheduleEngineTest {
         val overdue = SmartRescheduleEngine.overdue(plans, today)
 
         assertEquals(listOf("a"), overdue.map { it.id })
+    }
+
+    @Test
+    fun suggestRecoveryAvoidsRestDaysAndRecentlyTrainedMuscles() {
+        val plans = listOf(
+            plan(
+                "late",
+                today - 2,
+                exerciseIds = listOf("ex_back_squat", "ex_bench_press"),
+            ),
+            plan("rest", today + 1, rest = true),
+        )
+        val recovery = RecoveryContext(
+            lastTrainedByMuscle = mapOf(
+                "quadriceps" to today - 1,
+                "chest" to today - 8,
+            ),
+            muscleByExercise = mapOf(
+                "ex_back_squat" to "quadriceps",
+                "ex_bench_press" to "chest",
+            ),
+            restDays = setOf(today + 1),
+            recoveryDays = 2,
+        )
+
+        val suggestion = SmartRescheduleEngine.suggestRecovery(plans, today, recovery)
+
+        assertEquals(today + 2, suggestion?.targetDayEpoch)
+        assertEquals(RescheduleReason.MUSCLE_RECOVERY, suggestion?.reason)
+        assertEquals(listOf("late"), suggestion?.overdueIds)
+    }
+
+    @Test
+    fun suggestRecoveryReportsRestDayAvoidance() {
+        val plans = listOf(plan("late", today - 1))
+        val recovery = RecoveryContext(restDays = setOf(today, today + 1))
+
+        val suggestion = SmartRescheduleEngine.suggestRecovery(plans, today, recovery)
+
+        assertEquals(today + 2, suggestion?.targetDayEpoch)
+        assertEquals(RescheduleReason.REST_DAY_AVOIDED, suggestion?.reason)
+    }
+
+    @Test
+    fun suggestRecoveryReturnsNullWhenNothingIsOverdue() {
+        assertNull(
+            SmartRescheduleEngine.suggestRecovery(
+                listOf(plan("today", today)),
+                today,
+                RecoveryContext(),
+            ),
+        )
+    }
+
+    @Test
+    fun acceptedSuggestionMergesIntoExistingOpenTarget() {
+        val plans = listOf(
+            plan("late", today - 2, exerciseIds = listOf("ex_back_squat", "ex_rdl")),
+            plan("target", today + 2, exerciseIds = listOf("ex_bench_press")),
+        )
+
+        val result = SmartRescheduleEngine.applyRecoverySuggestion(
+            plans = plans,
+            todayEpoch = today,
+            targetDayEpoch = today + 2,
+            action = RescheduleAction.ACCEPT_RECOVERY_SUGGESTION,
+        )
+
+        assertEquals(RescheduleAction.ACCEPT_RECOVERY_SUGGESTION, result.action)
+        assertTrue(result.removeOverdue)
+        assertEquals(listOf("late"), result.overdueIds)
+        assertTrue(result.plans.none { it.id == "late" })
+        assertEquals(
+            listOf("ex_bench_press", "ex_back_squat", "ex_rdl"),
+            result.plans.first { it.id == "target" }.exerciseIds,
+        )
+    }
+
+    @Test
+    fun manualRescheduleMovesOverdueSessionToEmptyDay() {
+        val plans = listOf(plan("late", today - 3, exerciseIds = listOf("ex_back_squat")))
+
+        val result = SmartRescheduleEngine.applyRecoverySuggestion(
+            plans = plans,
+            todayEpoch = today,
+            targetDayEpoch = today + 4,
+            action = RescheduleAction.RESCHEDULE_TO_DAY,
+        )
+
+        assertEquals(RescheduleAction.RESCHEDULE_TO_DAY, result.action)
+        assertFalse(result.removeOverdue)
+        assertEquals(today + 4, result.plans.first { it.id == "late" }.dayEpoch)
+        assertEquals(listOf("ex_back_squat"), result.plans.first { it.id == "late" }.exerciseIds)
+    }
+
+    @Test
+    fun applyRecoverySuggestionRejectsPastTarget() {
+        val plans = listOf(plan("late", today - 3))
+
+        val result = SmartRescheduleEngine.applyRecoverySuggestion(
+            plans = plans,
+            todayEpoch = today,
+            targetDayEpoch = today - 1,
+            action = RescheduleAction.RESCHEDULE_TO_DAY,
+        )
+
+        assertEquals(RescheduleAction.NONE, result.action)
+        assertEquals(plans, result.plans)
     }
 
     @Test

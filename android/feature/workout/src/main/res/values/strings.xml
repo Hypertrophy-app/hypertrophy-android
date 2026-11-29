@@ -2,6 +2,15 @@
     <string name="planner_overdue_count">%1$d missed session from earlier this week</string>
     <string name="planner_shift_week">Shift week +1 day</string>
     <string name="planner_merge_today">Merge key compounds today</string>
+    <string name="planner_suggestion_count">%1$d missed session needs a new day</string>
+    <string name="planner_suggestion_reason_next">Earliest open day</string>
+    <string name="planner_suggestion_reason_rest">Rest days avoided</string>
+    <string name="planner_suggestion_reason_recovery">Recent muscle recovery protected</string>
+    <string name="planner_suggestion_target">Suggested: %1$s</string>
+    <string name="planner_accept">Accept</string>
+    <string name="planner_dismiss">Dismiss</string>
+    <string name="planner_reschedule">Reschedule</string>
+    <string name="planner_reschedule_title">Choose another day</string>
     <string name="planner_this_week">THIS WEEK</string>
     <string name="planner_today">TODAY</string>
     <string name="planner_assign">Assign</string>

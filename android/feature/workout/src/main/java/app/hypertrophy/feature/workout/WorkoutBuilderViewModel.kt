@@ -7,6 +7,7 @@ import app.hypertrophy.core.data.catalog.ExerciseCatalog
 import app.hypertrophy.core.data.local.ExerciseEntity
 import app.hypertrophy.core.data.local.ScheduledWorkoutEntity
 import app.hypertrophy.core.data.local.TrainingDao
+import app.hypertrophy.core.data.local.WorkoutDao
 import app.hypertrophy.core.data.local.WorkoutTemplateEntity
 import app.hypertrophy.core.data.network.AuthSessionStore
 import app.hypertrophy.core.data.plan.PlannedExercise
@@ -18,14 +19,19 @@ import app.hypertrophy.feature.workout.engine.EquipmentSubstitutionEngine
 import app.hypertrophy.feature.workout.engine.ExerciseOption
 import app.hypertrophy.feature.workout.engine.PlannedWorkout
 import app.hypertrophy.feature.workout.engine.RankedSubstitution
+import app.hypertrophy.feature.workout.engine.RecoveryContext
+import app.hypertrophy.feature.workout.engine.RescheduleAction
 import app.hypertrophy.feature.workout.engine.RescheduleResult
+import app.hypertrophy.feature.workout.engine.RescheduleSuggestion
 import app.hypertrophy.feature.workout.engine.ScheduleDecision
 import app.hypertrophy.feature.workout.engine.ScheduleEngine
 import app.hypertrophy.feature.workout.engine.ScheduleRequestKind
 import app.hypertrophy.feature.workout.engine.SmartRescheduleEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -93,6 +99,7 @@ private data class PendingSchedule(
 @HiltViewModel
 class WorkoutBuilderViewModel @Inject constructor(
     private val trainingDao: TrainingDao,
+    private val workoutDao: WorkoutDao,
     private val modelCache: ExerciseModelCache,
     private val syncScheduler: SyncScheduler,
 ) : ViewModel() {
@@ -129,8 +136,8 @@ class WorkoutBuilderViewModel @Inject constructor(
     private val _startWorkoutId = MutableStateFlow<String?>(null)
     val startWorkoutId: StateFlow<String?> = _startWorkoutId
 
-    private val _banner = MutableStateFlow<RescheduleResult?>(null)
-    val banner: StateFlow<RescheduleResult?> = _banner
+    private val _banner = MutableStateFlow<RescheduleSuggestion?>(null)
+    val banner: StateFlow<RescheduleSuggestion?> = _banner
 
     private val _scheduleConflict = MutableStateFlow<ScheduleConflict?>(null)
     val scheduleConflict: StateFlow<ScheduleConflict?> = _scheduleConflict
@@ -151,6 +158,7 @@ class WorkoutBuilderViewModel @Inject constructor(
     val selectedExercise: StateFlow<ExerciseEntity?> = _selectedExercise
 
     private var pendingSchedule: PendingSchedule? = null
+    private var dismissedSuggestionKey: String? = null
 
     init {
         viewModelScope.launch {
@@ -478,29 +486,51 @@ class WorkoutBuilderViewModel @Inject constructor(
         _startWorkoutId.value = null
     }
 
-    fun applyShiftWeekPlusOneDay() {
-        val current = _banner.value ?: return
-        val today = LocalDate.now().toEpochDay()
-        val result = SmartRescheduleEngine.shiftWeekPlusOneDay(current.plans, today)
+    fun acceptSuggestion() {
+        val suggestion = _banner.value ?: return
         viewModelScope.launch {
-            persistReschedule(result, deleteOverdue = false)
+            val result = SmartRescheduleEngine.applyRecoverySuggestion(
+                plans = suggestion.plans,
+                todayEpoch = LocalDate.now().toEpochDay(),
+                targetDayEpoch = suggestion.targetDayEpoch,
+                action = RescheduleAction.ACCEPT_RECOVERY_SUGGESTION,
+            )
+            persistReschedule(result, deleteOverdue = result.removeOverdue)
             _banner.value = null
+            dismissedSuggestionKey = null
             detectOverdue()
         }
     }
 
-    fun applyMergeKeyCompoundToday() {
-        val current = _banner.value ?: return
-        val today = LocalDate.now().toEpochDay()
-        val result = SmartRescheduleEngine.mergeKeyCompoundLiftsToday(current.plans, today)
+    fun rescheduleSuggestionTo(dayEpoch: Long) {
+        val suggestion = _banner.value ?: return
         viewModelScope.launch {
-            persistReschedule(result, deleteOverdue = true)
+            val plans = suggestion.plans
+            val blocked = plans.any {
+                it.dayEpoch == dayEpoch && (it.isCompleted || it.isRestDay)
+            }
+            if (blocked || dayEpoch < LocalDate.now().toEpochDay()) {
+                _scheduleNotice.value = ScheduleNotice.COMPLETED_DAY_IMMUTABLE
+                return@launch
+            }
+            val result = SmartRescheduleEngine.applyRecoverySuggestion(
+                plans = plans,
+                todayEpoch = LocalDate.now().toEpochDay(),
+                targetDayEpoch = dayEpoch,
+                action = RescheduleAction.RESCHEDULE_TO_DAY,
+            )
+            persistReschedule(result, deleteOverdue = result.removeOverdue)
             _banner.value = null
+            dismissedSuggestionKey = null
             detectOverdue()
         }
     }
 
-    fun dismissBanner() { _banner.value = null }
+    fun dismissSuggestion() {
+        val suggestion = _banner.value ?: return
+        dismissedSuggestionKey = suggestion.overdueIds.sorted().joinToString("|")
+        _banner.value = null
+    }
 
     fun refreshBanner() {
         viewModelScope.launch { detectOverdue() }
@@ -629,16 +659,47 @@ class WorkoutBuilderViewModel @Inject constructor(
         val today = LocalDate.now().toEpochDay()
         val plans = trainingDao.observeSchedule(userId).first().map { it.toPlan() }
         val late = SmartRescheduleEngine.overdue(plans, today)
-        _banner.value = if (late.isEmpty()) {
-            null
-        } else {
-            RescheduleResult(
-                action = app.hypertrophy.feature.workout.engine.RescheduleAction.NONE,
-                plans = plans,
-                overdueIds = late.map { it.id },
-                mergedExerciseIds = emptyList(),
-            )
+        if (late.isEmpty()) {
+            _banner.value = null
+            dismissedSuggestionKey = null
+            return
         }
+        val key = late.map { it.id }.sorted().joinToString("|")
+        if (key == dismissedSuggestionKey) {
+            _banner.value = null
+            return
+        }
+        _banner.value = SmartRescheduleEngine.suggestRecovery(
+            plans = plans,
+            todayEpoch = today,
+            recovery = recoveryContext(plans),
+        )
+    }
+
+    private suspend fun recoveryContext(plans: List<PlannedWorkout>): RecoveryContext {
+        val catalog = ExerciseCatalog.exercises
+        val muscleByExercise = catalog.associate { it.id to it.primaryMuscle }
+        val sessions = workoutDao.recentSessions(userId, 60)
+        val lastTrained = mutableMapOf<String, Long>()
+        val zone = ZoneId.systemDefault()
+        sessions.forEach { session ->
+            val day = Instant.ofEpochMilli(session.startedAt).atZone(zone).toLocalDate().toEpochDay()
+            val exerciseIds = runCatching {
+                val array = org.json.JSONArray(session.setsJson)
+                (0 until array.length()).map { array.getJSONObject(it).optString("exerciseId") }
+            }.getOrDefault(emptyList()).filter { it.isNotBlank() }.distinct()
+            exerciseIds.forEach { id ->
+                muscleByExercise[id]?.let { muscle ->
+                    val previous = lastTrained[muscle]
+                    if (previous == null || day > previous) lastTrained[muscle] = day
+                }
+            }
+        }
+        return RecoveryContext(
+            lastTrainedByMuscle = lastTrained,
+            muscleByExercise = muscleByExercise,
+            restDays = plans.filter { it.isRestDay }.map { it.dayEpoch }.toSet(),
+        )
     }
 
     /**
