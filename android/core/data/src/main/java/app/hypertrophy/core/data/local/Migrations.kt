@@ -113,4 +113,115 @@ object Migrations {
             )
         }
     }
+
+    /**
+     * v6 adds the offline-first social cache. Chat and host state survive
+     * process death; activity and invitation rows let the squad screen render
+     * entirely from Room while the outbox drains privacy and response writes.
+     */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS squad_messages (" +
+                    "id TEXT NOT NULL, " +
+                    "squad_id TEXT NOT NULL, " +
+                    "user_id TEXT NOT NULL, " +
+                    "body TEXT NOT NULL, " +
+                    "created_at INTEGER NOT NULL, " +
+                    "is_system INTEGER NOT NULL, " +
+                    "PRIMARY KEY (id))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_squad_messages_squad_id_created_at " +
+                    "ON squad_messages (squad_id, created_at)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_squad_messages_user_id_created_at " +
+                    "ON squad_messages (user_id, created_at)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS squad_presence (" +
+                    "squad_id TEXT NOT NULL, " +
+                    "user_id TEXT NOT NULL, " +
+                    "status TEXT NOT NULL, " +
+                    "detail TEXT NOT NULL, " +
+                    "updated_at INTEGER NOT NULL, " +
+                    "PRIMARY KEY (squad_id, user_id))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_squad_presence_squad_id_updated_at " +
+                    "ON squad_presence (squad_id, updated_at)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS squad_activities (" +
+                    "id TEXT NOT NULL, " +
+                    "squad_id TEXT NOT NULL, " +
+                    "user_id TEXT NOT NULL, " +
+                    "type TEXT NOT NULL, " +
+                    "title TEXT NOT NULL, " +
+                    "body TEXT NOT NULL, " +
+                    "payload_json TEXT NOT NULL, " +
+                    "created_at INTEGER NOT NULL, " +
+                    "is_read INTEGER NOT NULL, " +
+                    "PRIMARY KEY (id))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_squad_activities_squad_id_created_at " +
+                    "ON squad_activities (squad_id, created_at)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_squad_activities_squad_id_is_read_created_at " +
+                    "ON squad_activities (squad_id, is_read, created_at)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_squad_activities_user_id_created_at " +
+                    "ON squad_activities (user_id, created_at)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS workout_invitations (" +
+                    "id TEXT NOT NULL, " +
+                    "squad_id TEXT NOT NULL, " +
+                    "from_user_id TEXT NOT NULL, " +
+                    "to_user_id TEXT NOT NULL, " +
+                    "title TEXT NOT NULL, " +
+                    "note TEXT, " +
+                    "exercises_json TEXT NOT NULL, " +
+                    "status TEXT NOT NULL, " +
+                    "created_at INTEGER NOT NULL, " +
+                    "expires_at INTEGER NOT NULL, " +
+                    "responded_at INTEGER, " +
+                    "PRIMARY KEY (id))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_workout_invitations_squad_id_created_at " +
+                    "ON workout_invitations (squad_id, created_at)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_workout_invitations_squad_id_status_created_at " +
+                    "ON workout_invitations (squad_id, status, created_at)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_workout_invitations_from_user_id_created_at " +
+                    "ON workout_invitations (from_user_id, created_at)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_workout_invitations_to_user_id_created_at " +
+                    "ON workout_invitations (to_user_id, created_at)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS host_sessions (" +
+                    "squad_id TEXT NOT NULL, " +
+                    "host_user_id TEXT NOT NULL, " +
+                    "queue_json TEXT NOT NULL, " +
+                    "rest_seconds INTEGER NOT NULL, " +
+                    "started_at INTEGER, " +
+                    "created_at INTEGER NOT NULL, " +
+                    "PRIMARY KEY (squad_id))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_host_sessions_squad_id_created_at " +
+                    "ON host_sessions (squad_id, created_at)",
+            )
+        }
+    }
 }

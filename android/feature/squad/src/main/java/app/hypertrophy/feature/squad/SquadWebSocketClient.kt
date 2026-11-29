@@ -84,6 +84,20 @@ class SquadWebSocketClient(
         send(SquadWireCodec.hostSessionStart())
     }
 
+    fun liveSet(
+        exerciseId: String,
+        setIndex: Int,
+        reps: Int,
+        weightKg: Double,
+        isPr: Boolean,
+    ) {
+        send(SquadWireCodec.liveSet(exerciseId, setIndex, reps, weightKg, isPr))
+    }
+
+    fun privacy(enabled: Boolean) {
+        send(SquadWireCodec.privacy(enabled))
+    }
+
     fun disconnect() {
         running = false
         client.close()

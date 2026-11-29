@@ -120,6 +120,7 @@ fun HypertrophyApp(initialInviteCode: String? = null) {
                             launchSingleTop = true
                         }
                     },
+                    onOpenWorkout = openCoach,
                 )
             }
             composable(
@@ -153,6 +154,7 @@ fun HypertrophyApp(initialInviteCode: String? = null) {
                             launchSingleTop = true
                         }
                     },
+                    onOpenWorkout = openCoach,
                 )
             }
         }

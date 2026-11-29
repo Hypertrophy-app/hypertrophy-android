@@ -70,10 +70,9 @@ Status after Phase 4: Gamification is 7 complete, 0 partial, 0 missing. All othe
 unchanged from the previous status. Core total after Phase 4 is 48 complete, 9 partial,
 5 missing.
 
-Status after the Phase 5 backend slice: the social backend contracts and privacy enforcement are built
-and verified, but the Android social cache, realtime wiring, invitations UI, notifications, and final
-verification are still pending. Phase 5 is not closed; core totals remain 48 complete, 9 partial,
-5 missing until the full phase exits 0.
+Status after Phase 5: Social Fitness and Friend Groups is complete with 10 complete, 0 partial,
+0 missing. All other rows remain unchanged from the previous status. Core total after Phase 5 is
+56 complete, 4 partial, 2 missing.
 
 ### UI and UX
 
@@ -166,8 +165,9 @@ section 6 exit with code 0. Do not start the next phase early.
 3. Phase 2, Workout Planner and Management, complete.
 4. Phase 3, Progress Tracking and Analytics, complete.
 5. Phase 4, Challenges and Gamification, complete.
-6. Phase 5, Social Fitness and Friend Groups, current phase.
-7. Phase 6, Quality of Life, including 3D form viewer, reminders, Health Connect reads, and sync.
+6. Phase 5, Social Fitness and Friend Groups, complete.
+7. Phase 6, Quality of Life, including 3D form viewer, reminders, Health Connect reads, and sync,
+   current phase.
 8. Phase 7, Future Expansion.
 
 Social is deliberately later than gamification because gamification supplies challenges, milestones,
@@ -388,3 +388,9 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
   broadcast are in place. Backend verification passed: `npx tsc --noEmit`, `npx vitest run` with 39
   tests, and `npx wrangler deploy --dry-run` exited 0. Android social work remains pending; see
   `docs/PHASE_5_STATUS.md`.
+- 2026-11-29: final Phase 5 verification passed on the complete source state. Android unit tests and
+  `assembleDebug` exited 0 from `android`; TypeScript, Wrangler dry-run, and 40 Vitest tests exited 0
+  from `backend`. Local and remote D1 migrations applied with no pending entries, and both social
+  tables were verified in remote D1 under the pinned Kaadz account. Phase 5 Social Fitness and Friend
+  Groups is complete; next sequential phase is Phase 6 Quality of Life. See
+  `docs/PHASE_5_STATUS.md` for the account and verification details.

@@ -54,6 +54,8 @@ sealed interface SquadEvent {
         val createdAt: Long,
     ) : SquadEvent
 
+    data class Activity(val activity: SquadActivityUi) : SquadEvent
+
     data class Error(val code: String) : SquadEvent
 
     data object Unknown : SquadEvent
@@ -116,10 +118,32 @@ object SquadWireParser {
                 )
             }
 
+            "ACTIVITY_EVENT" -> {
+                val activity = root.obj("activity")?.let(::toActivity) ?: return SquadEvent.Unknown
+                SquadEvent.Activity(activity)
+            }
+
             "error" -> SquadEvent.Error(root.string("error") ?: "unknown")
 
             else -> SquadEvent.Unknown
         }
+    }
+
+    private fun toActivity(obj: JsonObject): SquadActivityUi? {
+        val id = obj.string("id") ?: return null
+        val squadId = obj.string("squadId") ?: ""
+        val userId = obj.string("userId") ?: ""
+        return SquadActivityUi(
+            id = id,
+            squadId = squadId,
+            userId = userId,
+            type = obj.string("type") ?: "system",
+            title = obj.string("title") ?: "",
+            body = obj.string("body") ?: "",
+            payloadJson = obj.string("payloadJson") ?: "{}",
+            createdAtMillis = obj.long("createdAt") ?: 0L,
+            isRead = false,
+        )
     }
 
     private fun toChat(obj: JsonObject): SquadChatMessage? {
@@ -191,4 +215,24 @@ object SquadWireCodec {
         }.toString()
 
     fun hostSessionStart(): String = """{"type":"HOST_SESSION_START"}"""
+
+    fun liveSet(
+        exerciseId: String,
+        setIndex: Int,
+        reps: Int,
+        weightKg: Double,
+        isPr: Boolean,
+    ): String = buildJsonObject {
+        put("type", "LIVE_SET_PROGRESS")
+        put("exerciseId", exerciseId)
+        put("setIndex", setIndex)
+        put("reps", reps)
+        put("weightKg", weightKg)
+        put("isPr", isPr)
+    }.toString()
+
+    fun privacy(enabled: Boolean): String = buildJsonObject {
+        put("type", "PRIVACY_UPDATE")
+        put("enabled", enabled)
+    }.toString()
 }

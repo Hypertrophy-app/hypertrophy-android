@@ -114,3 +114,32 @@ export function buildActivityDraft(input: {
     createdAt: input.createdAt,
   };
 }
+
+/** Host starts reuse their lobby key, so retries cannot duplicate a feed row. */
+export function buildHostSessionActivity(input: {
+  sessionKey: string;
+  squadId: string;
+  userId: string;
+  displayName?: string | null;
+  exerciseCount: number;
+  startedAt: number;
+}): ActivityDraft {
+  const sessionKey = input.sessionKey.trim() || String(input.startedAt);
+  const count = Math.max(0, Math.floor(input.exerciseCount));
+  const exerciseLabel = `${count} ${count === 1 ? "exercise" : "exercises"}`;
+  const draft = buildActivityDraft({
+    entityId: sessionKey,
+    squadId: input.squadId,
+    userId: input.userId,
+    type: "host_session",
+    title: "Group workout",
+    body: formatNamedActivity(
+      input.displayName ?? input.userId,
+      "started a group session",
+      exerciseLabel,
+    ),
+    payload: { sessionKey, startedAt: input.startedAt },
+    createdAt: input.startedAt,
+  });
+  return { ...draft, id: activityId("host_session", sessionKey) };
+}

@@ -1,5 +1,6 @@
 name = "hypertrophy-api"
 main = "src/index.ts"
+account_id = "d0255b71fe37a28634ade31a8afb60d4"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 

@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import type { Env } from "../env";
-import { canBroadcastLiveSet, visiblePresence } from "../social";
+import { buildHostSessionActivity, canBroadcastLiveSet, visiblePresence } from "../social";
 
 interface ChatMessage {
   id: string;
@@ -142,6 +142,53 @@ export class SquadRoomDO extends DurableObject<Env> {
 
   private async setSessionState(squadId: string, state: HostSessionState): Promise<void> {
     await this.ctx.storage.put(`session:${squadId}`, state);
+  }
+
+  /**
+   * D1 owns the durable activity feed. This write is best-effort so a social
+   * notification can never fail a group workout start, and stealth hosts do
+   * not attribute a squad workout at all.
+   */
+  private async publishHostSessionStart(
+    squadId: string,
+    attachment: SocketAttachment,
+    state: HostSessionState,
+    startedAt: number,
+  ): Promise<void> {
+    if (attachment.stealth) return;
+
+    try {
+      const user = await this.env.DB.prepare("SELECT display_name FROM users WHERE id = ?")
+        .bind(attachment.userId)
+        .first<{ display_name: string | null }>();
+      const draft = buildHostSessionActivity({
+        sessionKey: `${squadId}:${state.createdAt}`,
+        squadId,
+        userId: attachment.userId,
+        displayName: user?.display_name,
+        exerciseCount: state.queue.length,
+        startedAt,
+      });
+      await this.env.DB.prepare(
+        `INSERT OR IGNORE INTO squad_activities
+         (id, squad_id, user_id, type, title, body, payload_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+        .bind(
+          draft.id,
+          draft.squadId,
+          draft.userId,
+          draft.type,
+          draft.title,
+          draft.body,
+          draft.payloadJson,
+          draft.createdAt,
+        )
+        .run();
+      this.broadcast({ type: "ACTIVITY_EVENT", activity: draft });
+    } catch (error) {
+      console.error("host_session_activity_failed", squadId, String(error));
+    }
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -385,6 +432,7 @@ export class SquadRoomDO extends DurableObject<Env> {
           createdAt: state.createdAt,
           startedAt: now,
         });
+        await this.publishHostSessionStart(attachment.squadId, attachment, state, now);
         break;
       }
 

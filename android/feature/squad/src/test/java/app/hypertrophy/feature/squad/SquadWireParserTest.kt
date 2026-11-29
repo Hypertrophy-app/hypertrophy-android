@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -177,6 +178,38 @@ class SquadWireParserTest {
     }
 
     @Test
+    fun activityEventParsesCompactFeedRow() {
+        val event = SquadWireParser.parse(
+            """
+            {"type":"ACTIVITY_EVENT","activity":{"id":"host_session:s1:42","squadId":"s1",
+             "userId":"alice","type":"host_session","title":"Group workout",
+             "body":"Alice started a group session | 3 exercises",
+             "payloadJson":"{\"startedAt\":99}","createdAt":99}}
+            """.trimIndent(),
+        )
+
+        assertTrue(event is SquadEvent.Activity)
+        val activity = (event as SquadEvent.Activity).activity
+        assertEquals("host_session:s1:42", activity.id)
+        assertEquals("s1", activity.squadId)
+        assertEquals("alice", activity.userId)
+        assertEquals("host_session", activity.type)
+        assertEquals("Group workout", activity.title)
+        assertEquals("Alice started a group session | 3 exercises", activity.body)
+        assertTrue(activity.payloadJson.contains("startedAt"))
+        assertEquals(99L, activity.createdAtMillis)
+        assertFalse(activity.isRead)
+    }
+
+    @Test
+    fun activityEventWithoutRowIsIgnored() {
+        assertEquals(
+            SquadEvent.Unknown,
+            SquadWireParser.parse("""{"type":"ACTIVITY_EVENT"}"""),
+        )
+    }
+
+    @Test
     fun hostCreateCodecProducesTheServerContract() {
         val text = SquadWireCodec.hostSessionCreate(
             queue = listOf(
@@ -202,5 +235,33 @@ class SquadWireParserTest {
             (Json.parseToJsonElement(SquadWireCodec.hostSessionStart()) as JsonObject)
                 .let { (it["type"] as JsonPrimitive).content },
         )
+    }
+
+    @Test
+    fun liveSetCodecProducesTheCompactServerContract() {
+        val text = SquadWireCodec.liveSet(
+            exerciseId = "ex_back_squat",
+            setIndex = 2,
+            reps = 8,
+            weightKg = 100.5,
+            isPr = true,
+        )
+        val root = Json.parseToJsonElement(text) as JsonObject
+
+        assertEquals("LIVE_SET_PROGRESS", (root["type"] as JsonPrimitive).content)
+        assertEquals("ex_back_squat", (root["exerciseId"] as JsonPrimitive).content)
+        assertEquals(2, (root["setIndex"] as JsonPrimitive).int)
+        assertEquals(8, (root["reps"] as JsonPrimitive).int)
+        assertEquals(100.5, (root["weightKg"] as JsonPrimitive).content.toDouble(), 0.001)
+        assertEquals("true", (root["isPr"] as JsonPrimitive).content)
+        assertFalse(root.containsKey("userId"))
+    }
+
+    @Test
+    fun privacyCodecUsesTheExpectedTypeAndFlag() {
+        val root = Json.parseToJsonElement(SquadWireCodec.privacy(false)) as JsonObject
+
+        assertEquals("PRIVACY_UPDATE", (root["type"] as JsonPrimitive).content)
+        assertEquals("false", (root["enabled"] as JsonPrimitive).content)
     }
 }

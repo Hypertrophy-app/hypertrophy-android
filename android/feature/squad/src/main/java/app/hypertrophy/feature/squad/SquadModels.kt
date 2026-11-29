@@ -1,8 +1,11 @@
 package app.hypertrophy.feature.squad
 
+import app.hypertrophy.core.data.local.SquadActivityEntity
 import app.hypertrophy.core.data.local.SquadEntity
 import app.hypertrophy.core.data.local.SquadMemberEntity
+import app.hypertrophy.core.data.local.WorkoutInvitationEntity
 import java.util.Locale
+import kotlinx.serialization.Serializable
 
 enum class PresenceStatus(val wire: String) {
     WORKING_OUT("WORKING_OUT"),
@@ -33,6 +36,7 @@ data class SquadChatMessage(
 )
 
 /** One exercise in a hosted group session queue. */
+@Serializable
 data class HostExercise(
     val exerciseId: String,
     val sets: Int,
@@ -54,6 +58,73 @@ data class HostSessionUi(
 ) {
     val started: Boolean get() = startedAtMillis != null
 }
+
+data class SquadActivityUi(
+    val id: String,
+    val squadId: String,
+    val userId: String,
+    val type: String,
+    val title: String,
+    val body: String,
+    val payloadJson: String = "{}",
+    val createdAtMillis: Long,
+    val isRead: Boolean = false,
+)
+
+data class SquadInvitationUi(
+    val id: String,
+    val squadId: String,
+    val fromUserId: String,
+    val toUserId: String,
+    val title: String,
+    val note: String? = null,
+    val exercisesJson: String,
+    val status: String,
+    val createdAtMillis: Long,
+    val expiresAtMillis: Long,
+    val respondedAtMillis: Long? = null,
+) {
+    fun isIncoming(userId: String): Boolean = toUserId == userId
+
+    fun isPending(nowMillis: Long = System.currentTimeMillis()): Boolean =
+        status == "pending" && expiresAtMillis > nowMillis
+}
+
+data class SquadMemberUi(
+    val userId: String,
+    val role: String,
+)
+
+fun SquadMemberEntity.toUi(): SquadMemberUi = SquadMemberUi(
+    userId = userId,
+    role = role,
+)
+
+fun SquadActivityEntity.toUi(): SquadActivityUi = SquadActivityUi(
+    id = id,
+    squadId = squadId,
+    userId = userId,
+    type = type,
+    title = title,
+    body = body,
+    payloadJson = payloadJson,
+    createdAtMillis = createdAt,
+    isRead = isRead,
+)
+
+fun WorkoutInvitationEntity.toUi(): SquadInvitationUi = SquadInvitationUi(
+    id = id,
+    squadId = squadId,
+    fromUserId = fromUserId,
+    toUserId = toUserId,
+    title = title,
+    note = note,
+    exercisesJson = exercisesJson,
+    status = status,
+    createdAtMillis = createdAt,
+    expiresAtMillis = expiresAt,
+    respondedAtMillis = respondedAt,
+)
 
 object InviteCode {
     private val pattern = Regex("^[A-Z0-9]{6}$")

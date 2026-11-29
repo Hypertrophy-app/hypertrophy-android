@@ -5,6 +5,7 @@ import androidx.room.Room
 import app.hypertrophy.core.data.local.GamificationDao
 import app.hypertrophy.core.data.local.HypertrophyDatabase
 import app.hypertrophy.core.data.local.Migrations
+import app.hypertrophy.core.data.local.SocialDao
 import app.hypertrophy.core.data.local.SquadDao
 import app.hypertrophy.core.data.local.TrainingDao
 import app.hypertrophy.core.data.local.UserDao
@@ -23,7 +24,11 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): HypertrophyDatabase =
         Room.databaseBuilder(context, HypertrophyDatabase::class.java, "hypertrophy.db")
-            .addMigrations(Migrations.MIGRATION_3_4, Migrations.MIGRATION_4_5)
+            .addMigrations(
+                Migrations.MIGRATION_3_4,
+                Migrations.MIGRATION_4_5,
+                Migrations.MIGRATION_5_6,
+            )
             .build()
 
     @Provides
@@ -41,4 +46,7 @@ object DatabaseModule {
     @Provides
     fun provideGamificationDao(database: HypertrophyDatabase): GamificationDao =
         database.gamificationDao()
+
+    @Provides
+    fun provideSocialDao(database: HypertrophyDatabase): SocialDao = database.socialDao()
 }

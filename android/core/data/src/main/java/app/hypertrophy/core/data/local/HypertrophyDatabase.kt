@@ -21,8 +21,13 @@ import androidx.room.RoomDatabase
         UserBadgeEntity::class,
         SyncOutboxEntity::class,
         ScheduledWorkoutEntity::class,
+        SquadMessageEntity::class,
+        SquadPresenceEntity::class,
+        SquadActivityEntity::class,
+        WorkoutInvitationEntity::class,
+        HostSessionEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class HypertrophyDatabase : RoomDatabase() {
@@ -31,4 +36,5 @@ abstract class HypertrophyDatabase : RoomDatabase() {
     abstract fun userDao(): UserDao
     abstract fun squadDao(): SquadDao
     abstract fun gamificationDao(): GamificationDao
+    abstract fun socialDao(): SocialDao
 }

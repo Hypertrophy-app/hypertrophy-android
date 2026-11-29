@@ -1,98 +1,105 @@
 # Phase 5 Status - Social Fitness and Friend Groups
 
 Status date: 2026-11-29
-Phase state: in progress, paused for continuation
-Current HEAD before this status commit: `9ee404a Phase 5 backend social sync and privacy`
+Phase state: complete, verification passed
+Current HEAD before this status update: `228352d`; Phase 5 closure work is uncommitted.
 
-## Built and verified
+## Closed scope
 
-### Backend contracts
+### Backend social contracts
 
-- `backend/src/social.ts` adds pure helpers for stable activity ids, stealth-aware presence, live set
-  gating, invitation status normalization, and compact activity summary formatting.
-- `backend/src/social.test.ts` adds five focused cases; the backend suite now has 39 passing tests.
-- `backend/src/db/schema.ts` and `backend/drizzle/migrations/0003_social.sql` add:
-  - `squad_activities` with composite indexes on `squad_id`, `user_id`, and `created_at`.
-  - `workout_invitations` with composite indexes on `squad_id`, `status`, `from_user_id`,
-    `to_user_id`, and `created_at`.
-- `POST /api/sync` now handles:
-  - `privacy_settings`, updating D1 stealth without trusting the socket client.
-  - `workout_invitation`, validating squad membership for both members and rejecting self-invites or
-    expired invitations.
-  - `invitation_response`, validating ownership and open status before accepting or declining.
-  - Idempotent `squad_activities` inserts for workout completions, challenges, group goals, battles,
-    invitations, and invitation responses.
-- `GET /api/squads/:squadId/social` returns one snapshot containing chat history, host session state,
-  activity rows, and invitations for the signed-in member.
-- `SquadRoomDO` now:
-  - reads stealth from the verified handshake and suppresses live set progress when stealth is on.
-  - masks `WORKING_OUT` and `RESTING` presence to `IDLE` for stealth users.
-  - accepts `PRIVACY_UPDATE` for immediate socket state changes.
-  - broadcasts idempotent activity rows through the `/activity` REST event endpoint.
-- `/rooms/:squadId` reads the persisted stealth flag from D1 and passes it into the Durable Object.
+- `backend/src/social.ts` provides stable activity ids, stealth-aware presence and live set gating,
+  invitation normalization, compact activity formatting, and an idempotent host-session activity
+  builder.
+- `backend/src/db/schema.ts` and `backend/drizzle/migrations/0003_social.sql` define
+  `squad_activities` and `workout_invitations` with composite indexes on `squad_id`, `user_id`, and
+  `created_at`.
+- `POST /api/sync` handles privacy settings, workout invitations, invitation responses, and
+  idempotent social activity rows in one batched D1 write.
+- `GET /api/squads/:squadId/social` returns one snapshot of chat, host session state, activities, and
+  invitations for a verified squad member.
+- `SquadRoomDO` masks stealth presence, suppresses stealth live sets, applies immediate privacy
+  updates, replays host session state, and writes an `INSERT OR IGNORE` host-start activity row before
+  broadcasting `ACTIVITY_EVENT`.
 
-### Verification already exited 0
+### Android core data
 
-From `backend`:
+- Room version 6 adds chat, presence, activity, invitation, and host-session entities plus
+  `MIGRATION_5_6`.
+- `SocialDao` is the offline-first source of truth for squad surfaces and wraps invitation and
+  privacy mutations with `sync_outbox` writes in transactions.
+- `SocialOutboxBuilder` emits privacy, invitation, and invitation-response payloads that match the
+  backend schemas.
+- `SquadRealtimeBus` carries coach presence, live set progress, stealth state, selected squad, and
+  published plan context across features.
+- `SocialRepository` fetches the social snapshot and writes every payload into Room.
+
+### Android realtime and UI
+
+- `SquadViewModel` observes Room flows for chat, presence, host sessions, invitations, activity feed,
+  and unread state. REST snapshots write through to Room on squad selection.
+- `SquadScreen` supports invite-code sharing, invitation accept and decline, local activity
+  notifications, stealth controls, host lobby launch, live status, and chat with 48dp targets,
+  semantics, string resources, and `LocalPhoenixColors`.
+- `SquadNotifier` posts free local notifications only when permission is granted and stealth is off;
+  no push service is used.
+- `POST_NOTIFICATIONS` is declared and requested at runtime.
+
+### Coach wiring
+
+- `CoachViewModel` publishes real presence transitions and compact live set progress, suppresses
+  squad attribution when stealth is on, and loads a host session queue from Room using
+  `squad:<squadId>`.
+- `HypertrophyApp` opens the coach from the squad host lobby and passes the workout-open callback to
+  both squad routes.
+
+### Tests added
+
+- `backend/src/social.test.ts` covers compact host-session activity ids and payloads in addition to
+  the existing social helper cases. The backend suite has 40 passing tests.
+- `SocialOutboxBuilderTest.kt` covers privacy, invitation, and invitation-response payloads.
+- `SquadWireParserTest.kt` covers `ACTIVITY_EVENT` parsing and the live-set and privacy codecs.
+
+## Verification exited 0
+
+From `backend` with the Kaadz account pinned in `backend/wrangler.toml`:
 
 ```powershell
 npx tsc --noEmit
 npx vitest run
 npx wrangler deploy --dry-run
+npm run db:migrate:local
+npm run db:migrate:remote
+npx wrangler d1 migrations list hypertrophy-db --remote
+npx wrangler d1 execute hypertrophy-db --remote --command "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('squad_activities','workout_invitations') ORDER BY name"
 ```
 
-Result: TypeScript clean, 39 Vitest tests passed, Wrangler dry-run succeeded.
+Result: TypeScript clean, 40 Vitest tests passed, Wrangler dry-run succeeded, the local D1 migration
+chain applied, all remote migrations applied with no pending entries, and both social tables verified
+in remote D1.
 
-## Not built yet
+From `android` with `JAVA_HOME=C:\Program Files\Java\jdk-21`:
 
-### Android core data
+```powershell
+.\gradlew.bat testDebugUnitTest --console=plain
+.\gradlew.bat assembleDebug --console=plain
+```
 
-- Room version 6 entities and migration for chat, presence, activities, invitations, and host session
-  state.
-- New `SocialDao` and Hilt provider.
-- `UserDao` privacy write path that writes Room plus `sync_outbox`.
-- Social outbox builders for privacy, invitations, and invitation responses.
-- Cross-feature realtime bus for coach presence, live set progress, selected squad, stealth state, and
-  active workout plan.
-- `SocialRepository` that fetches `/api/squads/:squadId/social` and writes every payload into Room.
+Result: all Android unit tests passed and the debug APK assembled successfully. Device and emulator
+checks remain deferred because they are not required by the verification protocol.
 
-### Android realtime and UI
+## Cloudflare account
 
-- `SquadViewModel` refactor so chat, presence, host session, activities, unread state, and invitations
-  are Room `Flow<T>` state rather than in-memory socket state.
-- REST snapshot write-through on squad selection.
-- Invite-link sharing with `InviteCode.deepLink`.
-- Invitation accept and decline actions that queue outbox rows and create a local scheduled workout.
-- Local activity notifications for new teammate activity, with `POST_NOTIFICATIONS` runtime request
-  and no paid push service.
-- Host-session launch into `CoachRoute` using the cached queue.
-- Squad strings extracted to resources, 48dp touch targets, semantics, and `LocalPhoenixColors`
-  verification.
+`backend/wrangler.toml` pins `account_id = "d0255b71fe37a28634ade31a8afb60d4"` for
+`kaadz@protonmail.com`. All Wrangler commands for this repository now target the account that owns
+`hypertrophy-db`; no other Cloudflare account is used.
 
-### Coach wiring
+## Roadmap status
 
-- Presence transitions from the coach lifecycle: working out, resting, idle.
-- Live set progress publication with compact summaries only.
-- `squadId` passed to `SessionOutboxBuilder` only when stealth is off.
-- Host queue loaded from Room when a session is launched in `host:<squadId>` mode.
+Phase 5 is closed at `10 C / 0 P / 0 M`. Core totals are `56 C / 4 P / 2 M`. The next sequential
+phase is Phase 6 Quality of Life.
 
-### Final closure
-
-- Android unit tests for social codecs, pure helpers, and outbox builders.
-- Full Android verification: `.\gradlew.bat testDebugUnitTest assembleDebug`.
-- Backend reverification after any further backend edits.
-- Roadmap Phase 5 status update to `10 C / 0 P / 0 M` and core total `56 C / 4 P / 2 M` only after
-  all verification commands exit 0.
-
-## Next move on resume
-
-1. Add Room v6 social entities, migration, DAO, outbox builders, and repository in `core/data`.
-2. Wire `SquadRealtimeBus` and refactor `SquadViewModel` to Room-backed state.
-3. Wire coach presence, live sets, squad attribution, and host-session plan loading.
-4. Add squad UI, notifications, permissions, string resources, and accessibility compliance.
-5. Run Android and backend verification, then close Phase 5 in the roadmap and commit.
-
-## Invariants to preserve
+## Invariants preserved
 
 - UI observes Room `Flow<T>` only.
 - Network writes go to Room; user actions write Room plus `sync_outbox`.

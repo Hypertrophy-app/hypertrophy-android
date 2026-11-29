@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   activityId,
   buildActivityDraft,
+  buildHostSessionActivity,
   canBroadcastLiveSet,
   formatInvitationActivity,
   formatWorkoutActivity,
@@ -59,5 +60,28 @@ describe("social helpers", () => {
     expect(draft.title.length).toBe(120);
     expect(draft.body.length).toBe(500);
     expect(draft.payloadJson).toBe("{}");
+  });
+
+  it("builds an idempotent host session activity", () => {
+    const input = {
+      sessionKey: "squad-1:42",
+      squadId: "squad-1",
+      userId: "u1",
+      displayName: "Atlas",
+      exerciseCount: 3,
+      startedAt: 99,
+    };
+    const draft = buildHostSessionActivity(input);
+
+    expect(draft.id).toBe(activityId("host_session", "squad-1:42"));
+    expect(draft.id).toBe(buildHostSessionActivity(input).id);
+    expect(draft.type).toBe("host_session");
+    expect(draft.body).toContain("Atlas started a group session");
+    expect(draft.body).toContain("3 exercises");
+    expect(JSON.parse(draft.payloadJson)).toEqual({
+      sessionKey: "squad-1:42",
+      startedAt: 99,
+    });
+    expect(draft.createdAt).toBe(99);
   });
 });

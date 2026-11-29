@@ -3,7 +3,9 @@ package app.hypertrophy.feature.coach
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.hypertrophy.core.data.catalog.ExerciseCatalog
+import app.hypertrophy.core.data.local.PersonalRecordEntity
 import app.hypertrophy.core.data.local.ScheduledWorkoutEntity
+import app.hypertrophy.core.data.local.SocialDao
 import app.hypertrophy.core.data.local.TrainingDao
 import app.hypertrophy.core.data.local.WorkoutDao
 import app.hypertrophy.core.data.network.AuthSessionStore
@@ -12,6 +14,10 @@ import app.hypertrophy.core.data.plan.TempoTarget
 import app.hypertrophy.core.data.plan.WorkoutPlanCodec
 import app.hypertrophy.core.data.session.RestTimerController
 import app.hypertrophy.core.data.session.RestTimerEvent
+import app.hypertrophy.core.data.squad.ActiveWorkoutPlan
+import app.hypertrophy.core.data.squad.SquadPresenceStatus
+import app.hypertrophy.core.data.squad.SquadRealtimeBus
+import app.hypertrophy.core.data.squad.SquadRealtimeCommand
 import app.hypertrophy.core.data.sync.SessionOutboxBuilder
 import app.hypertrophy.core.data.sync.SessionSetInput
 import app.hypertrophy.core.data.sync.SyncScheduler
@@ -130,11 +136,13 @@ class CoachViewModel @Inject constructor(
     private val historyStore: SessionHistoryStore,
     private val workoutDao: WorkoutDao,
     private val trainingDao: TrainingDao,
+    private val socialDao: SocialDao,
     private val syncScheduler: SyncScheduler,
     private val restTimer: RestTimerController,
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
     private val lock = Any()
+    private val personalRecordCache = mutableMapOf<String, PersonalRecordEntity?>()
     private val _state = MutableStateFlow(CoachUiState())
     val state: StateFlow<CoachUiState> = _state.asStateFlow()
 
@@ -159,6 +167,7 @@ class CoachViewModel @Inject constructor(
     private var plan: List<ActiveExercise> = listOf(quickExercise(ExerciseKind.SQUAT))
     private var currentIndex = 0
     private var scheduledWorkoutId: String? = null
+    private var planLocked = false
     private var planLoaded = true
     private var pendingAdvance = false
     private var startHandled = false
@@ -210,19 +219,31 @@ class CoachViewModel @Inject constructor(
 
     /**
      * Called once by the route. A blank id keeps the quick workout, `today`
-     * resolves the first incomplete scheduled session, and anything else is a
-     * scheduled workout id.
+     * resolves the first incomplete scheduled session, `squad:<id>` loads the
+     * cached group-session queue, and anything else is a scheduled workout id.
      */
     fun start(workoutId: String?) {
         val request = workoutId?.takeIf { it.isNotBlank() }
         synchronized(lock) {
             if (startHandled) return
             startHandled = true
-            if (request == null) return
+            if (request == null) {
+                cachePersonalRecords(plan)
+                publishActiveWorkout()
+                publishPresence(SquadPresenceStatus.WORKING_OUT)
+                return
+            }
             planLoaded = false
             _state.update { it.copy(planLoaded = false, planNotice = null) }
         }
-        viewModelScope.launch { loadWorkout(request!!) }
+        val target = request ?: return
+        viewModelScope.launch {
+            if (target.startsWith(HOST_SESSION_PREFIX)) {
+                loadHostSession(target.removePrefix(HOST_SESSION_PREFIX))
+            } else {
+                loadWorkout(target)
+            }
+        }
     }
 
     /**
@@ -315,13 +336,14 @@ class CoachViewModel @Inject constructor(
             cancelRest()
             pendingAdvance = false
             applyActiveExercise(index, announce = true)
+            publishPresence(SquadPresenceStatus.WORKING_OUT)
         }
     }
 
     fun selectKind(kind: ExerciseKind) {
         synchronized(lock) {
             if (!planLoaded) return
-            if (scheduledWorkoutId != null) {
+            if (planLocked) {
                 // Planned exercise keeps its id and name; the chips only
                 // override the joint triangle used for rep counting.
                 applyAnalyzerKind(kind)
@@ -352,6 +374,7 @@ class CoachViewModel @Inject constructor(
                 it[currentIndex] = active.copy(weightKg = updated)
             }
             _state.update { it.copy(weightKg = updated) }
+            publishActiveWorkout()
         }
     }
 
@@ -363,6 +386,7 @@ class CoachViewModel @Inject constructor(
                 it[currentIndex] = active.copy(targetReps = updated)
             }
             _state.update { it.copy(targetReps = updated) }
+            publishActiveWorkout()
         }
     }
 
@@ -396,6 +420,7 @@ class CoachViewModel @Inject constructor(
                     tempoLabel = updated.label,
                 )
             }
+            publishActiveWorkout()
         }
     }
 
@@ -468,6 +493,8 @@ class CoachViewModel @Inject constructor(
                         restProgress = 0f,
                     )
                 }
+                publishPresence(SquadPresenceStatus.IDLE)
+                SquadRealtimeBus.clearActiveWorkout()
                 voiceCoach.announce("Session ended. No sets were logged.")
                 return@launch
             }
@@ -516,6 +543,12 @@ class CoachViewModel @Inject constructor(
 
             // Offline-first: Room is the source of truth and the outbox entry
             // lets SyncWorker flush one batched payload per session to D1.
+            // Stealth mode strips the squad id before the payload leaves the
+            // device, so a completed workout is never attributed to a squad.
+            val squadId = SquadRealtimeBus.context.value
+                .takeIf { !it.stealthMode }
+                ?.squadId
+                ?.takeIf { it.isNotBlank() }
             val built = SessionOutboxBuilder.build(
                 userId = userId,
                 sessionId = UUID.randomUUID().toString(),
@@ -523,6 +556,7 @@ class CoachViewModel @Inject constructor(
                 startedAt = startedAt,
                 endedAt = now,
                 durationSeconds = durationSeconds,
+                squadId = squadId,
                 sets = sets.map {
                     SessionSetInput(
                         exerciseId = it.exerciseId,
@@ -551,6 +585,8 @@ class CoachViewModel @Inject constructor(
                     queue = queueItems(),
                 )
             }
+            publishPresence(SquadPresenceStatus.IDLE)
+            SquadRealtimeBus.clearActiveWorkout()
             voiceCoach.announce("Session complete. Nice work.")
         }
     }
@@ -561,6 +597,8 @@ class CoachViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
+        publishPresence(SquadPresenceStatus.IDLE)
+        SquadRealtimeBus.clearActiveWorkout()
         voiceCoach.shutdown()
     }
 
@@ -582,6 +620,9 @@ class CoachViewModel @Inject constructor(
                     )
                 }
             }
+            cachePersonalRecords(plan)
+            publishActiveWorkout()
+            publishPresence(SquadPresenceStatus.WORKING_OUT)
             return
         }
         loadScheduled(scheduled)
@@ -591,6 +632,7 @@ class CoachViewModel @Inject constructor(
         val resolved = resolvePlan(WorkoutPlanCodec.decode(scheduled.exercisesJson))
         if (resolved.isEmpty()) {
             synchronized(lock) {
+                planLocked = false
                 planLoaded = true
                 _state.update {
                     it.copy(
@@ -599,12 +641,16 @@ class CoachViewModel @Inject constructor(
                     )
                 }
             }
+            cachePersonalRecords(plan)
+            publishActiveWorkout()
+            publishPresence(SquadPresenceStatus.WORKING_OUT)
             return
         }
 
         synchronized(lock) {
             workoutTitle = scheduled.title
             scheduledWorkoutId = scheduled.id
+            planLocked = true
             plan = resolved
             currentIndex = 0
             planLoaded = true
@@ -622,7 +668,74 @@ class CoachViewModel @Inject constructor(
                 )
             }
         }
+        cachePersonalRecords(resolved)
+        publishActiveWorkout()
+        publishPresence(SquadPresenceStatus.WORKING_OUT)
         voiceCoach.announce("${scheduled.title}. ${resolved.size} exercises.")
+    }
+
+    private suspend fun loadHostSession(squadId: String) {
+        val session = socialDao.findHostSession(squadId)
+        if (session == null) {
+            synchronized(lock) {
+                planLocked = false
+                planLoaded = true
+                _state.update {
+                    it.copy(
+                        planLoaded = true,
+                        planNotice = "No group session found. Quick workout loaded.",
+                    )
+                }
+            }
+            cachePersonalRecords(plan)
+            publishActiveWorkout()
+            publishPresence(SquadPresenceStatus.WORKING_OUT)
+            return
+        }
+        val queue = WorkoutPlanCodec.decode(session.queueJson)
+        val resolved = resolvePlan(queue)
+        if (resolved.isEmpty()) {
+            synchronized(lock) {
+                planLocked = false
+                planLoaded = true
+                _state.update {
+                    it.copy(
+                        planLoaded = true,
+                        planNotice = "The group queue is empty. Quick workout loaded.",
+                    )
+                }
+            }
+            cachePersonalRecords(plan)
+            publishActiveWorkout()
+            publishPresence(SquadPresenceStatus.WORKING_OUT)
+            return
+        }
+
+        synchronized(lock) {
+            workoutTitle = "Group workout"
+            scheduledWorkoutId = null
+            planLocked = true
+            plan = resolved
+            currentIndex = 0
+            planLoaded = true
+            pendingAdvance = false
+            setsByExercise.clear()
+            sessionTempos.clear()
+            faultDetector = FormFaultDetector()
+            sessionFaultCounts.clear()
+            applyActiveExercise(0)
+            _state.update {
+                it.copy(
+                    workoutTitle = workoutTitle,
+                    planLoaded = true,
+                    planNotice = null,
+                )
+            }
+        }
+        cachePersonalRecords(resolved)
+        publishActiveWorkout()
+        publishPresence(SquadPresenceStatus.WORKING_OUT)
+        voiceCoach.announce("Group workout. ${resolved.size} exercises.")
     }
 
     private suspend fun resolvePlan(planned: List<PlannedExercise>): List<ActiveExercise> {
@@ -734,7 +847,7 @@ class CoachViewModel @Inject constructor(
     }
 
     private fun applyDetectedKind(kind: ExerciseKind, pattern: ExercisePattern) {
-        if (scheduledWorkoutId != null) {
+        if (planLocked) {
             applyAnalyzerKind(kind, detected = true, pattern = pattern)
         } else {
             switchQuickKind(kind, detected = true, pattern = pattern)
@@ -746,9 +859,13 @@ class CoachViewModel @Inject constructor(
         detected: Boolean = false,
         pattern: ExercisePattern? = null,
     ) {
+        planLocked = false
+        scheduledWorkoutId = null
         plan = listOf(quickExercise(kind))
         currentIndex = 0
         applyActiveExercise(0)
+        cachePersonalRecords(plan)
+        publishActiveWorkout()
         if (detected) {
             _state.update {
                 it.copy(
@@ -798,6 +915,21 @@ class CoachViewModel @Inject constructor(
                 queue = queueItems(),
             )
         }
+        val previous = personalRecordCache[active.exerciseId]
+        val isPr = PersonalRecordMath.isNewRecord(
+            previous = previous,
+            topWeightKg = set.weightKg,
+            estimated1Rm = PersonalRecordMath.estimateOneRepMax(set.weightKg, reps),
+        )
+        SquadRealtimeBus.publish(
+            SquadRealtimeCommand.LiveSet(
+                exerciseId = active.exerciseId,
+                setIndex = completedForExercise - 1,
+                reps = reps,
+                weightKg = set.weightKg,
+                isPr = isPr,
+            ),
+        )
         resetTracking()
 
         val nextName = plan.getOrNull(currentIndex + 1)?.name
@@ -824,6 +956,7 @@ class CoachViewModel @Inject constructor(
     }
 
     private fun startRest(seconds: Int) {
+        publishPresence(SquadPresenceStatus.RESTING)
         restTimer.start(seconds)
     }
 
@@ -849,6 +982,7 @@ class CoachViewModel @Inject constructor(
         if (!announceCompletion) {
             voiceCoach.announce("Rest skipped.")
         }
+        publishPresence(SquadPresenceStatus.WORKING_OUT)
     }
 
     private fun cancelRest() {
@@ -880,6 +1014,38 @@ class CoachViewModel @Inject constructor(
     private fun sessionHistoryKey(): String = scheduledWorkoutId
         ?.let(SessionHistoryKey::scheduled)
         ?: SessionHistoryKey.quick((setsByExercise.keys + plan.map { it.exerciseId }).toList())
+
+    private fun publishActiveWorkout() {
+        val planned = plan.map { exercise ->
+            PlannedExercise(
+                exerciseId = exercise.exerciseId,
+                sets = exercise.targetSets,
+                reps = exercise.targetReps,
+                weightKg = exercise.weightKg,
+                restSeconds = exercise.restSeconds,
+                tempo = exercise.tempoTarget,
+            )
+        }
+        SquadRealtimeBus.setActiveWorkout(
+            ActiveWorkoutPlan(
+                title = workoutTitle,
+                exercisesJson = WorkoutPlanCodec.encode(planned),
+            ),
+        )
+    }
+
+    private fun publishPresence(status: SquadPresenceStatus) {
+        SquadRealtimeBus.publish(SquadRealtimeCommand.Presence(status))
+    }
+
+    private fun cachePersonalRecords(exercises: List<ActiveExercise>) {
+        viewModelScope.launch {
+            exercises.forEach { exercise ->
+                personalRecordCache[exercise.exerciseId] =
+                    workoutDao.findPersonalRecord(userId, exercise.exerciseId)
+            }
+        }
+    }
 
     private fun accumulateFaultCounts() {
         faultDetector.faultCounts.forEach { (fault, count) ->
@@ -913,6 +1079,7 @@ class CoachViewModel @Inject constructor(
     companion object {
         const val REST_SECONDS = 90
         const val TODAY_SENTINEL = "today"
+        const val HOST_SESSION_PREFIX = "squad:"
         private val TEMPO_PRESETS = listOf(
             TempoTarget(2, 1, 1),
             TempoTarget(3, 1, 1),

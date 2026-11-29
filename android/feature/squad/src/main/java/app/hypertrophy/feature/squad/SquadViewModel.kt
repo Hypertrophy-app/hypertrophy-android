@@ -2,13 +2,32 @@ package app.hypertrophy.feature.squad
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.hypertrophy.core.data.local.HostSessionEntity
+import app.hypertrophy.core.data.local.ScheduledWorkoutEntity
+import app.hypertrophy.core.data.local.SocialDao
+import app.hypertrophy.core.data.local.SquadActivityEntity
 import app.hypertrophy.core.data.local.SquadDao
+import app.hypertrophy.core.data.local.SquadMessageEntity
+import app.hypertrophy.core.data.local.SquadPresenceEntity
+import app.hypertrophy.core.data.local.TrainingDao
+import app.hypertrophy.core.data.local.UserDao
+import app.hypertrophy.core.data.local.UserEntity
+import app.hypertrophy.core.data.local.WorkoutInvitationEntity
 import app.hypertrophy.core.data.network.AuthSessionStore
 import app.hypertrophy.core.data.network.TokenProvider
 import app.hypertrophy.core.data.network.createAuthenticatedHttpClient
+import app.hypertrophy.core.data.plan.PlannedExercise
+import app.hypertrophy.core.data.plan.WorkoutPlanCodec
 import app.hypertrophy.core.data.remote.HypertrophyApi
 import app.hypertrophy.core.data.squad.SquadLiveBus
+import app.hypertrophy.core.data.squad.SquadPresenceStatus
+import app.hypertrophy.core.data.squad.SquadRealtimeBus
+import app.hypertrophy.core.data.squad.SquadRealtimeCommand
 import app.hypertrophy.core.data.squad.TeammateSetProgress
+import app.hypertrophy.core.data.sync.PlannerOutboxBuilder
+import app.hypertrophy.core.data.sync.SocialOutboxBuilder
+import app.hypertrophy.core.data.sync.SocialRepository
+import app.hypertrophy.core.data.sync.SyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -18,14 +37,22 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
+import java.time.LocalDate
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -53,17 +80,35 @@ data class SquadListResponse(val squads: List<SquadDto>)
 data class SquadUiState(
     val squads: List<SquadDto> = emptyList(),
     val selectedSquadId: String? = null,
+    val currentUserId: String = "",
     val messages: List<SquadChatMessage> = emptyList(),
-    val presence: Map<String, PresenceStatus> = emptyMap(),
+    val presence: Map<String, SquadMemberStatus> = emptyMap(),
+    val members: List<SquadMemberUi> = emptyList(),
     val hostSession: HostSessionUi? = null,
     val stealthMode: Boolean = false,
+    val activities: List<SquadActivityUi> = emptyList(),
+    val unreadCount: Int = 0,
+    val invitations: List<SquadInvitationUi> = emptyList(),
     val error: String? = null,
+    val notice: String? = null,
 )
+
+sealed interface SquadNavigationEvent {
+    data class OpenWorkout(val workoutId: String) : SquadNavigationEvent
+
+    data class OpenHostSession(val squadId: String) : SquadNavigationEvent
+}
 
 @HiltViewModel
 class SquadViewModel @Inject constructor(
     private val tokenProvider: TokenProvider,
     private val squadDao: SquadDao,
+    private val socialDao: SocialDao,
+    private val userDao: UserDao,
+    private val trainingDao: TrainingDao,
+    private val socialRepository: SocialRepository,
+    private val syncScheduler: SyncScheduler,
+    private val notifier: SquadNotifier,
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
     private val client = createAuthenticatedHttpClient(tokenProvider) {
@@ -71,39 +116,55 @@ class SquadViewModel @Inject constructor(
             json(Json { ignoreUnknownKeys = true })
         }
     }
+    private val hostQueueJson = Json { ignoreUnknownKeys = true }
 
-    private val _state = MutableStateFlow(SquadUiState())
+    private val _state = MutableStateFlow(SquadUiState(currentUserId = userId))
     val state: StateFlow<SquadUiState> = _state.asStateFlow()
+
+    private val _navigationEvents = MutableSharedFlow<SquadNavigationEvent>(
+        extraBufferCapacity = 4,
+    )
+    val navigationEvents: SharedFlow<SquadNavigationEvent> = _navigationEvents.asSharedFlow()
 
     private val baseUrl = "${HypertrophyApi.BASE_URL}/api"
 
     private var socket: SquadWebSocketClient? = null
     private var socketJob: Job? = null
+    private var selectedSquadJob: Job? = null
 
-    // The socket authenticates with the Clerk JWT, so the backend user id is
-    // the same Clerk subject the app already knows. Keeping it here lets host
-    // controls resolve without waiting for the create echo.
-    private var awaitingHostCreate = false
-    private var localHostUserId: String? = userId
+    private val seenActivityIds = mutableSetOf<String>()
+    private var activityBaselineInitialized = false
 
     init {
         viewModelScope.launch {
+            ensureLocalUser()
+            userDao.observeUser(userId).collect { user ->
+                val stealth = user?.privacyStealthMode ?: false
+                _state.update { it.copy(stealthMode = stealth) }
+                SquadRealtimeBus.setStealthMode(stealth)
+            }
+        }
+        viewModelScope.launch {
+            SquadRealtimeBus.commands.collect(::handleRealtimeCommand)
+        }
+        viewModelScope.launch {
             squadDao.observeSquadsForUser(userId).collect { cached ->
                 val squads = cached.map { it.squad.toDto(it.role) }
-                _state.value = _state.value.copy(
-                    squads = squads,
-                    selectedSquadId = _state.value.selectedSquadId
-                        ?.takeIf { selected -> squads.any { it.id == selected } },
-                )
+                _state.update { current ->
+                    current.copy(
+                        squads = squads,
+                        selectedSquadId = current.selectedSquadId
+                            ?.takeIf { selected -> squads.any { it.id == selected } },
+                    )
+                }
             }
         }
         loadSquads()
     }
 
     /**
-     * Refreshes the network snapshot. UI never reads this response directly:
-     * it is written to Room and the cache flow above emits the new list. When
-     * offline the cached rows stay visible.
+     * Refreshes the network snapshot. The UI never reads this response: the
+     * repository writes every payload to Room and the flows above emit it.
      */
     fun loadSquads() {
         viewModelScope.launch {
@@ -119,13 +180,13 @@ class SquadViewModel @Inject constructor(
                     members = response.squads.map { it.toMembership(userId, now) },
                 )
             }
-            _state.value = _state.value.copy(error = null)
+            _state.update { it.copy(error = null) }
         }
     }
 
     fun createSquad(name: String) {
         if (name.isBlank()) {
-            _state.value = _state.value.copy(error = "Squad name required")
+            _state.update { it.copy(error = "Squad name required") }
             return
         }
         viewModelScope.launch {
@@ -135,16 +196,18 @@ class SquadViewModel @Inject constructor(
                     setBody(CreateSquadRequest(name.trim()))
                 }.body<SquadDto>()
             }.onSuccess { squad ->
-                cacheSquad(squad)
+                cacheSquad(squad.copy(role = "owner"))
                 loadSquads()
-            }.onFailure { _state.value = _state.value.copy(error = it.message) }
+            }.onFailure {
+                _state.update { state -> state.copy(error = it.message) }
+            }
         }
     }
 
     fun joinByCode(code: String) {
         val normalized = InviteCode.normalize(code)
         if (!InviteCode.isValid(normalized)) {
-            _state.value = _state.value.copy(error = "Invalid invite code")
+            _state.update { it.copy(error = "Invalid invite code") }
             return
         }
         viewModelScope.launch {
@@ -165,62 +228,106 @@ class SquadViewModel @Inject constructor(
                 selectSquad(response.squadId)
                 loadSquads()
             }.onFailure {
-                _state.value = _state.value.copy(
-                    error = it.message ?: "Could not join squad",
-                )
+                _state.update { state ->
+                    state.copy(error = it.message ?: "Could not join squad")
+                }
             }
         }
     }
 
     fun selectSquad(squadId: String) {
-        _state.value = _state.value.copy(
-            selectedSquadId = squadId,
-            messages = emptyList(),
-            presence = emptyMap(),
-            hostSession = null,
-            error = null,
-        )
-        awaitingHostCreate = false
-        localHostUserId = userId
+        if (squadId.isBlank()) return
+        if (_state.value.selectedSquadId == squadId && socket != null) {
+            refreshSocial()
+            return
+        }
+
         socketJob?.cancel()
         socket?.disconnect()
-        socket = SquadWebSocketClient(HypertrophyApi.BASE_URL.replaceFirst("https://", "wss://"), tokenProvider)
-        socketJob = viewModelScope.launch {
-            socket?.incoming?.collect { text -> applyEvent(SquadWireParser.parse(text)) }
+        socket = null
+        selectedSquadJob?.cancel()
+        activityBaselineInitialized = false
+        seenActivityIds.clear()
+
+        _state.update {
+            it.copy(
+                selectedSquadId = squadId,
+                messages = emptyList(),
+                presence = emptyMap(),
+                members = emptyList(),
+                hostSession = null,
+                activities = emptyList(),
+                unreadCount = 0,
+                invitations = emptyList(),
+                error = null,
+                notice = null,
+            )
         }
-        socket?.connect(squadId)
+        SquadRealtimeBus.setContext(squadId, userId, _state.value.stealthMode)
+
+        selectedSquadJob = observeSquad(squadId)
+
+        val wsBase = HypertrophyApi.BASE_URL
+            .replaceFirst("https://", "wss://")
+            .replaceFirst("http://", "ws://")
+        val newSocket = SquadWebSocketClient(wsBase, tokenProvider)
+        socket = newSocket
+        socketJob = viewModelScope.launch {
+            newSocket.incoming.collect { text ->
+                applyEvent(SquadWireParser.parse(text))
+            }
+        }
+        newSocket.connect(squadId)
+        refreshSocial()
+    }
+
+    fun refreshSocial() {
+        val squadId = _state.value.selectedSquadId ?: return
+        viewModelScope.launch {
+            socialRepository.refresh(squadId, userId).onFailure {
+                _state.update { state ->
+                    state.copy(notice = "Offline. Showing cached squad data.")
+                }
+            }
+        }
     }
 
     fun sendChat(body: String) {
         val trimmed = body.trim()
         if (trimmed.isEmpty()) return
         if (_state.value.selectedSquadId == null) {
-            _state.value = _state.value.copy(error = "Connect to a squad first")
+            _state.update { it.copy(error = "Connect to a squad first") }
             return
         }
-        socket?.chat(trimmed)
+        val activeSocket = socket
+        if (activeSocket == null) {
+            _state.update { it.copy(error = "Squad connection is not ready") }
+            return
+        }
+        activeSocket.chat(trimmed)
     }
 
     /**
-     * Opens a group-session lobby with a default full-body queue. Every member
-     * connected to the room sees the queue and the host can start it.
+     * Opens a group-session lobby. The active coach plan supplies the queue
+     * when available; otherwise the free full-body preset is used.
      */
     fun createHostSession(restSeconds: Int) {
         if (_state.value.selectedSquadId == null) return
         val activeSocket = socket ?: return
         val rest = restSeconds.coerceIn(MIN_REST_SECONDS, MAX_REST_SECONDS)
-        val queue = defaultGroupQueue(rest)
-        awaitingHostCreate = true
-        _state.value = _state.value.copy(
-            hostSession = HostSessionUi(
-                hostUserId = "",
-                queue = queue,
-                restSeconds = rest,
-                createdAtMillis = System.currentTimeMillis(),
-                isHost = true,
-            ),
-            error = null,
-        )
+        val queue = hostQueue(rest)
+        _state.update {
+            it.copy(
+                hostSession = HostSessionUi(
+                    hostUserId = userId,
+                    queue = queue,
+                    restSeconds = rest,
+                    createdAtMillis = System.currentTimeMillis(),
+                    isHost = true,
+                ),
+                error = null,
+            )
+        }
         activeSocket.createHostSession(queue, rest)
     }
 
@@ -231,41 +338,243 @@ class SquadViewModel @Inject constructor(
     }
 
     fun setPresence(status: PresenceStatus) {
-        if (_state.value.stealthMode && status == PresenceStatus.WORKING_OUT) return
+        if (_state.value.stealthMode && status in ACTIVE_PRESENCE) return
         socket?.presence(status)
     }
 
     fun toggleStealth() {
-        _state.value = _state.value.copy(stealthMode = !_state.value.stealthMode)
+        setStealthMode(!_state.value.stealthMode)
     }
 
     fun setStealthMode(enabled: Boolean) {
-        _state.value = _state.value.copy(stealthMode = enabled)
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            ensureLocalUser()
+            userDao.savePrivacyWithOutbox(
+                userId = userId,
+                enabled = enabled,
+                outboxEntry = SocialOutboxBuilder.privacy(userId, enabled, now),
+                updatedAt = now,
+            )
+            syncScheduler.syncNow()
+            socket?.privacy(enabled)
+            SquadRealtimeBus.setStealthMode(enabled)
+            _state.update {
+                it.copy(
+                    stealthMode = enabled,
+                    notice = if (enabled) "Stealth mode is on" else null,
+                )
+            }
+        }
     }
 
-    private suspend fun cacheSquad(squad: SquadDto) {
-        val now = System.currentTimeMillis()
-        squadDao.upsertSquads(listOf(squad.toEntity()))
-        squadDao.upsertSquadMembers(listOf(squad.toMembership(userId, now)))
+    fun markFeedRead() {
+        val squadId = _state.value.selectedSquadId ?: return
+        viewModelScope.launch { socialDao.markAllActivitiesRead(squadId) }
     }
 
-    private fun applyEvent(event: SquadEvent) {
+    fun inviteMember(toUserId: String, note: String) {
+        val squadId = _state.value.selectedSquadId ?: return
+        if (toUserId.isBlank() || toUserId == userId) {
+            _state.update { it.copy(error = "Choose a teammate to invite") }
+            return
+        }
+        if (_state.value.members.none { it.userId == toUserId }) {
+            _state.update { it.copy(error = "That athlete is not in this squad") }
+            return
+        }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val active = SquadRealtimeBus.activeWorkout.value
+            val exercises = WorkoutPlanCodec.decode(active?.exercisesJson)
+                .ifEmpty { defaultInvitationPlan() }
+            val invitation = WorkoutInvitationEntity(
+                id = UUID.randomUUID().toString(),
+                squadId = squadId,
+                fromUserId = userId,
+                toUserId = toUserId,
+                title = active?.title?.takeIf { it.isNotBlank() } ?: "Squad workout",
+                note = note.trim().takeIf { it.isNotEmpty() },
+                exercisesJson = WorkoutPlanCodec.encode(exercises),
+                status = "pending",
+                createdAt = now,
+                expiresAt = now + INVITATION_TTL_MILLIS,
+            )
+            socialDao.saveInvitationWithOutbox(
+                invitation = invitation,
+                outbox = SocialOutboxBuilder.invitation(userId, invitation),
+            )
+            syncScheduler.syncNow()
+            _state.update { it.copy(notice = "Invitation queued for $toUserId") }
+        }
+    }
+
+    fun respondInvitation(invitationId: String, accept: Boolean) {
+        viewModelScope.launch {
+            val invitation = socialDao.findInvitation(invitationId) ?: return@launch
+            if (invitation.toUserId != userId || invitation.status != "pending") {
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            if (invitation.expiresAt <= now) {
+                _state.update { it.copy(error = "This invitation has expired") }
+                return@launch
+            }
+
+            var scheduledId: String? = null
+            if (accept) {
+                val exercises = WorkoutPlanCodec.decode(invitation.exercisesJson)
+                if (exercises.isEmpty()) {
+                    _state.update { it.copy(error = "This invitation has no workout plan") }
+                    return@launch
+                }
+                val scheduled = ScheduledWorkoutEntity(
+                    id = UUID.randomUUID().toString(),
+                    userId = userId,
+                    templateId = null,
+                    title = invitation.title,
+                    scheduledDay = LocalDate.now().toEpochDay(),
+                    isRestDay = false,
+                    isCompleted = false,
+                    isKeyCompound = false,
+                    exercisesJson = invitation.exercisesJson,
+                    createdAt = now,
+                )
+                trainingDao.saveScheduledWithOutbox(
+                    entry = scheduled,
+                    outbox = PlannerOutboxBuilder.schedule(scheduled, operation = "create", createdAt = now),
+                )
+                scheduledId = scheduled.id
+            }
+
+            val status = if (accept) "accepted" else "declined"
+            socialDao.respondInvitationWithOutbox(
+                id = invitation.id,
+                status = status,
+                respondedAt = now,
+                outbox = SocialOutboxBuilder.invitationResponse(
+                    userId = userId,
+                    invitationId = invitation.id,
+                    response = status,
+                    respondedAt = now,
+                ),
+            )
+            syncScheduler.syncNow()
+            _state.update {
+                it.copy(
+                    notice = if (accept) {
+                        "Invitation accepted. Your workout is ready."
+                    } else {
+                        "Invitation declined."
+                    },
+                )
+            }
+            scheduledId?.let { id ->
+                _navigationEvents.tryEmit(SquadNavigationEvent.OpenWorkout(id))
+            }
+        }
+    }
+
+    private fun observeSquad(squadId: String): Job = viewModelScope.launch {
+        launch {
+            socialDao.observeMessages(squadId).collect { rows ->
+                _state.update { it.copy(messages = rows.map { row -> row.toChat() }) }
+            }
+        }
+        launch {
+            socialDao.observePresence(squadId).collect { rows ->
+                _state.update {
+                    it.copy(
+                        presence = rows.associate { row -> row.userId to row.toStatus() },
+                    )
+                }
+            }
+        }
+        launch {
+            socialDao.observeActivities(squadId, ACTIVITY_LIMIT).collect { rows ->
+                handleActivities(rows.map(SquadActivityEntity::toUi))
+            }
+        }
+        launch {
+            socialDao.observeUnreadCount(squadId).collect { count ->
+                _state.update { it.copy(unreadCount = count) }
+            }
+        }
+        launch {
+            socialDao.observeInvitations(squadId, userId).collect { rows ->
+                _state.update { it.copy(invitations = rows.map(WorkoutInvitationEntity::toUi)) }
+            }
+        }
+        launch {
+            socialDao.observeHostSession(squadId).collect { entity ->
+                _state.update { it.copy(hostSession = entity?.toHostUi()) }
+            }
+        }
+        launch {
+            squadDao.observeSquadMembers(squadId).collect { rows ->
+                _state.update { it.copy(members = rows.map { member -> member.toUi() }) }
+            }
+        }
+    }
+
+    private fun handleActivities(rows: List<SquadActivityUi>) {
+        val fresh = rows.filter { seenActivityIds.add(it.id) }
+        val notify = activityBaselineInitialized
+        activityBaselineInitialized = true
+        if (notify) {
+            fresh.asSequence()
+                .filter { it.userId != userId && !_state.value.stealthMode }
+                .forEach(notifier::notify)
+        }
+        _state.update { it.copy(activities = rows) }
+    }
+
+    private fun handleRealtimeCommand(command: SquadRealtimeCommand) {
+        if (_state.value.selectedSquadId == null) return
+        when (command) {
+            is SquadRealtimeCommand.Presence -> {
+                if (_state.value.stealthMode && command.status in ACTIVE_SQUAD_PRESENCE) return
+                socket?.presence(PresenceStatus.fromWire(command.status.wire))
+            }
+
+            is SquadRealtimeCommand.LiveSet -> {
+                if (_state.value.stealthMode) return
+                socket?.liveSet(
+                    exerciseId = command.exerciseId,
+                    setIndex = command.setIndex,
+                    reps = command.reps,
+                    weightKg = command.weightKg,
+                    isPr = command.isPr,
+                )
+            }
+
+            is SquadRealtimeCommand.Privacy -> setStealthMode(command.stealthMode)
+        }
+    }
+
+    private suspend fun applyEvent(event: SquadEvent) {
+        val squadId = _state.value.selectedSquadId ?: return
         when (event) {
             is SquadEvent.History -> {
-                _state.value = _state.value.copy(messages = event.messages)
+                socialDao.upsertMessages(event.messages.map { it.toEntity(squadId) })
             }
 
             is SquadEvent.Presence -> {
-                _state.value = _state.value.copy(
-                    presence = _state.value.presence + (event.userId to event.status),
+                socialDao.upsertPresence(
+                    listOf(
+                        SquadPresenceEntity(
+                            squadId = squadId,
+                            userId = event.userId,
+                            status = event.status.wire,
+                            detail = "",
+                            updatedAt = event.at.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                        ),
+                    ),
                 )
             }
 
             is SquadEvent.Chat -> {
-                val current = _state.value.messages
-                if (current.none { it.id == event.message.id }) {
-                    _state.value = _state.value.copy(messages = current + event.message)
-                }
+                socialDao.upsertMessages(listOf(event.message.toEntity(squadId)))
             }
 
             is SquadEvent.LiveSetProgress -> {
@@ -283,85 +592,198 @@ class SquadViewModel @Inject constructor(
             }
 
             is SquadEvent.HostSessionCreate -> {
-                val isHost = if (awaitingHostCreate) {
-                    awaitingHostCreate = false
-                    localHostUserId = event.hostUserId
-                    true
-                } else {
-                    event.hostUserId == localHostUserId
-                }
-                _state.value = _state.value.copy(
-                    hostSession = HostSessionUi(
+                socialDao.upsertHostSession(
+                    HostSessionEntity(
+                        squadId = squadId,
                         hostUserId = event.hostUserId,
-                        queue = event.queue,
+                        queueJson = hostQueueJson.encodeToString(event.queue),
                         restSeconds = event.restSeconds,
-                        createdAtMillis = event.createdAt,
-                        isHost = isHost,
+                        startedAt = null,
+                        createdAt = event.createdAt,
                     ),
-                    error = null,
                 )
+                _state.update { it.copy(error = null) }
             }
 
             is SquadEvent.HostSessionStart -> {
-                val current = _state.value.hostSession
-                val isHost = event.hostUserId.isNotBlank() && event.hostUserId == localHostUserId
-                _state.value = _state.value.copy(
-                    hostSession = if (current == null) {
-                        HostSessionUi(
-                            hostUserId = event.hostUserId,
-                            queue = event.queue,
-                            restSeconds = event.restSeconds,
-                            createdAtMillis = event.createdAt,
-                            startedAtMillis = event.startedAt,
-                            isHost = isHost,
-                        )
-                    } else {
-                        current.copy(
-                            hostUserId = event.hostUserId.ifBlank { current.hostUserId },
-                            queue = event.queue.ifEmpty { current.queue },
-                            restSeconds = if (event.restSeconds > 0) {
-                                event.restSeconds
-                            } else {
-                                current.restSeconds
-                            },
-                            createdAtMillis = if (event.createdAt > 0L) {
-                                event.createdAt
-                            } else {
-                                current.createdAtMillis
-                            },
-                            startedAtMillis = event.startedAt,
-                            isHost = current.isHost || isHost,
-                        )
-                    },
-                    error = null,
+                val existing = socialDao.findHostSession(squadId)
+                val alreadyStarted = existing?.startedAt != null
+                val queueJson = if (event.queue.isNotEmpty()) {
+                    hostQueueJson.encodeToString(event.queue)
+                } else {
+                    existing?.queueJson ?: "[]"
+                }
+                socialDao.upsertHostSession(
+                    HostSessionEntity(
+                        squadId = squadId,
+                        hostUserId = event.hostUserId.ifBlank {
+                            existing?.hostUserId.orEmpty()
+                        },
+                        queueJson = queueJson,
+                        restSeconds = event.restSeconds.takeIf { it > 0 }
+                            ?: existing?.restSeconds
+                            ?: DEFAULT_REST_SECONDS,
+                        startedAt = event.startedAt,
+                        createdAt = event.createdAt.takeIf { it > 0L }
+                            ?: existing?.createdAt
+                            ?: System.currentTimeMillis(),
+                    ),
                 )
+                if (!alreadyStarted) {
+                    _navigationEvents.tryEmit(SquadNavigationEvent.OpenHostSession(squadId))
+                }
+                _state.update { it.copy(error = null) }
             }
+
+            is SquadEvent.Activity -> ingestActivity(event.activity)
 
             is SquadEvent.Error -> {
                 if (event.code == "session_exists") {
-                    // Our optimistic lobby lost to an existing host. Drop the
-                    // local card so nobody can try to start a session we do
-                    // not own.
-                    awaitingHostCreate = false
-                    _state.value = _state.value.copy(hostSession = null)
+                    socialDao.clearHostSession(squadId)
+                    refreshSocial()
                 }
-                _state.value = _state.value.copy(error = squadErrorMessage(event.code))
+                _state.update { it.copy(error = squadErrorMessage(event.code)) }
             }
 
             SquadEvent.Unknown -> Unit
         }
     }
 
+    private suspend fun ingestActivity(activity: SquadActivityUi) {
+        val isNew = seenActivityIds.add(activity.id)
+        if (isNew && activityBaselineInitialized &&
+            activity.userId != userId && !_state.value.stealthMode
+        ) {
+            notifier.notify(activity)
+        }
+        val squadId = _state.value.selectedSquadId ?: return
+        socialDao.insertActivities(
+            listOf(
+                SquadActivityEntity(
+                    id = activity.id,
+                    squadId = squadId,
+                    userId = activity.userId,
+                    type = activity.type,
+                    title = activity.title,
+                    body = activity.body,
+                    payloadJson = activity.payloadJson,
+                    createdAt = activity.createdAtMillis,
+                    isRead = false,
+                ),
+            ),
+        )
+    }
+
+    private fun hostQueue(restSeconds: Int): List<HostExercise> {
+        val planned = WorkoutPlanCodec.decode(SquadRealtimeBus.activeWorkout.value?.exercisesJson)
+        if (planned.isNotEmpty()) {
+            return planned.map { exercise ->
+                HostExercise(
+                    exerciseId = exercise.exerciseId,
+                    sets = exercise.sets,
+                    reps = exercise.reps,
+                    restSeconds = exercise.restSeconds.coerceIn(
+                        MIN_REST_SECONDS,
+                        MAX_REST_SECONDS,
+                    ),
+                )
+            }
+        }
+        return defaultGroupQueue(restSeconds)
+    }
+
+    private fun defaultInvitationPlan(): List<PlannedExercise> =
+        defaultGroupQueue(DEFAULT_REST_SECONDS).map { exercise ->
+            PlannedExercise(
+                exerciseId = exercise.exerciseId,
+                sets = exercise.sets,
+                reps = exercise.reps,
+                weightKg = 0.0,
+                restSeconds = exercise.restSeconds,
+            )
+        }
+
+    private suspend fun ensureLocalUser() {
+        if (userDao.findUser(userId) != null) return
+        val now = System.currentTimeMillis()
+        userDao.upsertUser(
+            UserEntity(
+                id = userId,
+                displayName = userId,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+    }
+
+    private suspend fun cacheSquad(squad: SquadDto) {
+        val now = System.currentTimeMillis()
+        squadDao.upsertSquads(listOf(squad.toEntity()))
+        squadDao.upsertSquadMembers(listOf(squad.toMembership(userId, now)))
+    }
+
+    private fun SquadMessageEntity.toChat(): SquadChatMessage = SquadChatMessage(
+        id = id,
+        squadId = squadId,
+        userId = userId,
+        body = body,
+        createdAtMillis = createdAt,
+        isSystem = isSystem,
+    )
+
+    private fun SquadChatMessage.toEntity(fallbackSquadId: String): SquadMessageEntity =
+        SquadMessageEntity(
+            id = id,
+            squadId = squadId.ifBlank { fallbackSquadId },
+            userId = userId,
+            body = body,
+            createdAt = createdAtMillis,
+            isSystem = isSystem,
+        )
+
+    private fun SquadPresenceEntity.toStatus(): SquadMemberStatus = SquadMemberStatus(
+        userId = userId,
+        status = PresenceStatus.fromWire(status),
+        detail = detail,
+        updatedAtMillis = updatedAt,
+    )
+
+    private fun HostSessionEntity.toHostUi(): HostSessionUi {
+        val queue = runCatching {
+            hostQueueJson.decodeFromString<List<HostExercise>>(queueJson)
+        }.getOrDefault(emptyList())
+        return HostSessionUi(
+            hostUserId = hostUserId,
+            queue = queue,
+            restSeconds = restSeconds,
+            createdAtMillis = createdAt,
+            startedAtMillis = startedAt,
+            isHost = hostUserId == userId,
+        )
+    }
+
     override fun onCleared() {
         super.onCleared()
         socketJob?.cancel()
+        selectedSquadJob?.cancel()
         socket?.disconnect()
+        socket = null
         client.close()
+        SquadRealtimeBus.clearContext()
+        SquadLiveBus.clear()
     }
 
     companion object {
         const val MIN_REST_SECONDS = 15
         const val MAX_REST_SECONDS = 300
+        const val DEFAULT_REST_SECONDS = 90
+        private const val ACTIVITY_LIMIT = 50
+        private const val INVITATION_TTL_MILLIS = 24 * 60 * 60 * 1000L
+        private val ACTIVE_PRESENCE = setOf(PresenceStatus.WORKING_OUT, PresenceStatus.RESTING)
+        private val ACTIVE_SQUAD_PRESENCE = setOf(
+            SquadPresenceStatus.WORKING_OUT,
+            SquadPresenceStatus.RESTING,
+        )
 
         fun defaultGroupQueue(restSeconds: Int): List<HostExercise> = listOf(
             HostExercise(

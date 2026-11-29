@@ -167,3 +167,89 @@ data class UserBadgeEntity(
     @ColumnInfo(name = "badge_code") val badgeCode: String,
     @ColumnInfo(name = "unlocked_at") val unlockedAt: Long,
 )
+
+@Entity(
+    tableName = "squad_messages",
+    indices = [
+        Index(value = ["squad_id", "created_at"]),
+        Index(value = ["user_id", "created_at"]),
+    ],
+)
+data class SquadMessageEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "squad_id") val squadId: String,
+    @ColumnInfo(name = "user_id") val userId: String,
+    val body: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "is_system") val isSystem: Boolean = false,
+)
+
+@Entity(
+    tableName = "squad_presence",
+    primaryKeys = ["squad_id", "user_id"],
+    indices = [Index(value = ["squad_id", "updated_at"])],
+)
+data class SquadPresenceEntity(
+    @ColumnInfo(name = "squad_id") val squadId: String,
+    @ColumnInfo(name = "user_id") val userId: String,
+    val status: String,
+    val detail: String = "",
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "squad_activities",
+    indices = [
+        Index(value = ["squad_id", "created_at"]),
+        Index(value = ["squad_id", "is_read", "created_at"]),
+        Index(value = ["user_id", "created_at"]),
+    ],
+)
+data class SquadActivityEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "squad_id") val squadId: String,
+    @ColumnInfo(name = "user_id") val userId: String,
+    val type: String,
+    val title: String,
+    val body: String,
+    @ColumnInfo(name = "payload_json") val payloadJson: String = "{}",
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "is_read") val isRead: Boolean = false,
+)
+
+@Entity(
+    tableName = "workout_invitations",
+    indices = [
+        Index(value = ["squad_id", "created_at"]),
+        Index(value = ["squad_id", "status", "created_at"]),
+        Index(value = ["from_user_id", "created_at"]),
+        Index(value = ["to_user_id", "created_at"]),
+    ],
+)
+data class WorkoutInvitationEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "squad_id") val squadId: String,
+    @ColumnInfo(name = "from_user_id") val fromUserId: String,
+    @ColumnInfo(name = "to_user_id") val toUserId: String,
+    val title: String,
+    val note: String? = null,
+    @ColumnInfo(name = "exercises_json") val exercisesJson: String,
+    val status: String = "pending",
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "expires_at") val expiresAt: Long,
+    @ColumnInfo(name = "responded_at") val respondedAt: Long? = null,
+)
+
+@Entity(
+    tableName = "host_sessions",
+    primaryKeys = ["squad_id"],
+    indices = [Index(value = ["squad_id", "created_at"])],
+)
+data class HostSessionEntity(
+    @ColumnInfo(name = "squad_id") val squadId: String,
+    @ColumnInfo(name = "host_user_id") val hostUserId: String,
+    @ColumnInfo(name = "queue_json") val queueJson: String,
+    @ColumnInfo(name = "rest_seconds") val restSeconds: Int,
+    @ColumnInfo(name = "started_at") val startedAt: Long? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+)
