@@ -305,6 +305,32 @@ All Social Fitness and Friend Groups requirements must be offline first and loca
 9. Leaderboards and challenges: Phase 4 cached weekly rankings and challenge progress remain
    visible from the squad surface without introducing a second source of truth.
 
+## 4.6 Phase 6 acceptance criteria
+
+All Quality of Life requirements must remain offline-first, local-only for AI, and free of paid
+services:
+
+1. 3D form viewer: `ExerciseFormViewer.kt` hosts a real SceneView `4.76.0` model scene with local GLB
+   assets, cached-file precedence, orbit and zoom, animated form playback, speed and highlight
+   controls, and reset. Every bundled profile has plain and target-highlighted variants.
+2. Smart reminders: locally scheduled, deterministic notifications use Room state, runtime
+   permission, and free local alarms; no paid push dependency is introduced.
+3. Health Connect reads: the app reads steps, distance, calories, and workouts with explicit user
+   permission and maps them into Room-backed UI without making Health Connect the source of truth.
+4. Data synchronisation: completed workouts, challenge progress, and Health Connect summaries flow
+   both directions through Room and `sync_outbox`, with idempotent backend writes and no duplicate
+   local rows.
+5. Workout calendar: a fuller month or agenda view complements the weekly planner and exposes the
+   same Room-owned sessions, rest days, and completion state.
+6. Host-led preset editor: the host can reorder preset exercises and set break times before starting
+   a squad session, with the plan persisted through Room and the existing host-session flow.
+7. Already complete from the spec row: music control, reorderable dashboard, quick workout, and
+   privacy-first AI remain working and must not regress.
+8. UI compliance: all Phase 6 surfaces honour `LocalPhoenixColors`, use string resources and
+   semantics, expose 48dp touch targets, and observe Room `Flow<T>` state only.
+9. Privacy: no camera frames, raw landmarks, or pose streams leave the device; 3D assets, rendering,
+   and all AI execution stay local.
+
 ## 5. Non-negotiable invariants
 
 - Windows host: use `.\gradlew.bat`, never `./gradlew`.
@@ -328,11 +354,12 @@ cd ..\android
 .\gradlew.bat assembleDebug
 ```
 
-Environment note for 2026-11-28: the Android SDK is installed at
+Environment note for 2026-11-29: the Android SDK is installed at
 `C:\Users\balaj\AppData\Local\Android\Sdk` and JDK 21 at `C:\Program Files\Java\jdk-21`.
 `android/local.properties` was created locally with the SDK path and is gitignored; it must not be
-committed. `backend/node_modules` was installed with `npm ci`. CI was corrected to install
-`platforms;android-36` and `build-tools;36.0.0`, matching `compileSdk = 36`.
+committed. `backend/node_modules` was installed with `npm ci`. Phase 6 installed
+`platforms;android-37.0` and `build-tools;37.0.0`; CI installs the same packages and uses JDK 21,
+matching `compileSdk = 37`, Gradle `9.6.0`, AGP `9.4.0`, and JVM target `21`.
 
 ## 7. Progress log
 
@@ -395,3 +422,9 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
   passing production health check. Phase 5 Social Fitness and Friend Groups is complete; next
   sequential phase is Phase 6 Quality of Life. See `docs/PHASE_5_STATUS.md` for the account,
   deployment, and verification details.
+- 2026-11-29: Phase 6 3D slice implemented. SceneView `4.76.0` replaced the 2D form placeholder,
+  the Android baseline moved to compileSdk/targetSdk 37, Gradle 9.6.0, AGP 9.4.0, and JVM target 21,
+  and 12 locally generated GLB assets were bundled. Final verification passed: Android unit tests,
+  `assembleDebug`, `npx tsc --noEmit`, and `npx wrangler deploy --dry-run` exited 0. All 12 models
+  were verified inside the debug APK. Remaining Phase 6 items are reminders, Health Connect reads,
+  two-way sync, calendar expansion, and the host preset editor. See `docs/PHASE_6_STATUS.md`.

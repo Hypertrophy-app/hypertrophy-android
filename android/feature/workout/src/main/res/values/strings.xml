@@ -92,6 +92,10 @@
     <string name="planner_instruction_item">%1$d. %2$s</string>
     <string name="form_viewer_cached">Cached: %1$s</string>
     <string name="form_viewer_offline_ready">Offline form preview ready</string>
+    <string name="form_viewer_source_bundled">Bundled 3D form: %1$s</string>
+    <string name="form_viewer_loading">Loading 3D form</string>
+    <string name="form_viewer_failed">3D form could not be loaded</string>
+    <string name="form_viewer_retry">Retry</string>
     <string name="form_viewer_speed_normal">1.0x Normal</string>
     <string name="form_viewer_speed_slow">0.5x Slow Form</string>
     <string name="form_viewer_highlight_on">Highlight: %1$s</string>

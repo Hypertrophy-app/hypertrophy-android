@@ -19,14 +19,14 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 }
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
     }
 }
 
@@ -51,10 +51,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mediapipe.tasks.vision)
-    // SceneView 4.69.5 is pinned in the version catalog. That release requires
-    // compileSdk 37 and Kotlin 2.4, so it stays off the compileSdk 35 classpath
-    // until the platform baseline moves.
-    // implementation(libs.sceneview)
+    implementation(libs.sceneview)
     implementation(libs.androidx.health.connect.client)
 
     testImplementation(libs.junit)
