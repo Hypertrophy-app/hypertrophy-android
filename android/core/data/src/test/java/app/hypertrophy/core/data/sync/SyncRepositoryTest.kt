@@ -120,12 +120,13 @@ class SyncRepositoryTest {
     private fun repository(
         dao: FakeWorkoutDao,
         status: HttpStatusCode = HttpStatusCode.OK,
+        responseBody: String = """{"synced":[],"failed":[]}""",
         onRequest: (io.ktor.client.request.HttpRequestData) -> Unit = {},
     ): SyncRepository {
         val engine = MockEngine { request ->
             onRequest(request)
             respond(
-                content = """{"synced":["x"],"failed":[]}""",
+                content = responseBody,
                 status = status,
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
@@ -136,7 +137,7 @@ class SyncRepositoryTest {
     @Test
     fun successfulFlushMarksAllPendingSynced() = runBlocking {
         val dao = FakeWorkoutDao(listOf(entry("a", 1L), entry("b", 2L)))
-        val repo = repository(dao)
+        val repo = repository(dao, responseBody = """{"synced":["a","b"],"failed":[]}""")
 
         assertEquals(2, repo.syncPending("user-1"))
         assertTrue(dao.outbox.all { it.syncedAt != null })
@@ -152,7 +153,7 @@ class SyncRepositoryTest {
                 entry("theirs", 2L, userId = "user-2"),
             ),
         )
-        val repo = repository(dao)
+        val repo = repository(dao, responseBody = """{"synced":["mine"],"failed":[]}""")
 
         assertEquals(1, repo.syncPending("user-1"))
         assertNotNull(dao.outbox.first { it.id == "mine" }.syncedAt)
@@ -163,7 +164,11 @@ class SyncRepositoryTest {
     fun secondFlushSendsNoHttpRequest() = runBlocking {
         val dao = FakeWorkoutDao(listOf(entry("a", 1L)))
         var requests = 0
-        val repo = repository(dao, onRequest = { requests++ })
+        val repo = repository(
+            dao,
+            responseBody = """{"synced":["a"],"failed":[]}""",
+            onRequest = { requests++ },
+        )
 
         repo.syncPending("user-1")
         repo.syncPending("user-1")
@@ -180,7 +185,7 @@ class SyncRepositoryTest {
         assertEquals(1, dao.outbox.single().attempts)
 
         // A later run with a healthy endpoint still delivers the same row.
-        val recovered = repository(dao)
+        val recovered = repository(dao, responseBody = """{"synced":["a"],"failed":[]}""")
         assertEquals(1, recovered.syncPending("user-1"))
         assertNotNull(dao.outbox.single().syncedAt)
     }
@@ -218,7 +223,11 @@ class SyncRepositoryTest {
     fun entriesAreOrderedOldestFirstAndBatchedInOneRequest() = runBlocking {
         val dao = FakeWorkoutDao(listOf(entry("newer", 5L), entry("older", 1L), entry("middle", 3L)))
         var body: JSONObject? = null
-        val repo = repository(dao, onRequest = { request -> body = JSONObject((request.body as io.ktor.http.content.TextContent).text) })
+        val repo = repository(
+            dao,
+            responseBody = """{"synced":["older","middle","newer"],"failed":[]}""",
+            onRequest = { request -> body = JSONObject((request.body as io.ktor.http.content.TextContent).text) },
+        )
 
         assertEquals(3, repo.syncPending("user-1"))
 
@@ -227,5 +236,38 @@ class SyncRepositoryTest {
         }
         assertEquals(listOf("older", "middle", "newer"), order)
         assertTrue(dao.outbox.all { it.syncedAt != null })
+    }
+
+    @Test
+    fun partialSuccessOnlyMarksBackendConfirmedEntries() = runBlocking {
+        val dao = FakeWorkoutDao(listOf(entry("confirmed", 1L), entry("rejected", 2L)))
+        val repo = repository(
+            dao,
+            responseBody = """{"synced":["confirmed"],"failed":[{"id":"rejected","error":"invalid_payload"}]}""",
+        )
+
+        assertEquals(1, repo.syncPending("user-1"))
+        assertNotNull(dao.outbox.first { it.id == "confirmed" }.syncedAt)
+        assertNull(dao.outbox.first { it.id == "rejected" }.syncedAt)
+        assertEquals(1, dao.outbox.first { it.id == "rejected" }.attempts)
+    }
+
+    @Test
+    fun malformedSuccessResponseKeepsAllEntriesPending() = runBlocking {
+        val dao = FakeWorkoutDao(listOf(entry("a", 1L)))
+        val repo = repository(dao, responseBody = "not json")
+
+        assertEquals(0, repo.syncPending("user-1"))
+        assertNull(dao.outbox.single().syncedAt)
+        assertEquals(1, dao.outbox.single().attempts)
+    }
+
+    @Test
+    fun unknownConfirmedIdsAreIgnored() = runBlocking {
+        val dao = FakeWorkoutDao(listOf(entry("mine", 1L)))
+        val repo = repository(dao, responseBody = """{"synced":["someone-else"],"failed":[]}""")
+
+        assertEquals(0, repo.syncPending("user-1"))
+        assertNull(dao.outbox.single().syncedAt)
     }
 }

@@ -49,14 +49,37 @@ class SyncRepository @Inject constructor(
             setBody(TextContent(body, ContentType.Application.Json))
         }
 
-        if (response.status.isSuccess()) {
-            val now = System.currentTimeMillis()
-            pending.forEach { workoutDao.markSynced(it.id, now) }
-            return pending.size
-        } else {
+        if (!response.status.isSuccess()) {
             pending.forEach { workoutDao.markAttempt(it.id) }
             return 0
         }
+
+        // The backend accepts a batch but can reject individual entries. Only
+        // ids echoed in `synced` are durable; everything else stays pending.
+        val confirmed = parseConfirmedIds(response.bodyAsText()) ?: run {
+            pending.forEach { workoutDao.markAttempt(it.id) }
+            return 0
+        }
+        val now = System.currentTimeMillis()
+        var syncedCount = 0
+        for (entry in pending) {
+            if (entry.id in confirmed) {
+                workoutDao.markSynced(entry.id, now)
+                syncedCount++
+            } else {
+                workoutDao.markAttempt(entry.id)
+            }
+        }
+        return syncedCount
+    }
+
+    private fun parseConfirmedIds(body: String): Set<String>? = try {
+        val array = JSONObject(body).optJSONArray("synced") ?: return null
+        (0 until array.length()).mapNotNull { index ->
+            runCatching { array.getString(index) }.getOrNull()
+        }.toSet()
+    } catch (_: JSONException) {
+        null
     }
 
     private fun parsePayload(payloadJson: String): Any = try {
