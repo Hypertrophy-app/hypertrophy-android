@@ -6,8 +6,9 @@ and the remaining Quality of Life items. Phase 5 is closed and documented in
 
 ## Current status
 
-The 3D slice is code-complete and verification-protocol-complete, but it is not visually signed off
-until the prepared APK has been opened on a physical device. Manual device verification is pending.
+The 3D slice is code-complete, verification-protocol-complete, and installed on the physical device.
+Manual visual sign-off is in progress: the app was launched to `MainActivity`, but the viewer checks
+still need user confirmation.
 
 Prepared APK:
 
@@ -15,9 +16,9 @@ Prepared APK:
 - SHA-256: `EDCE31896A1F812B7B198807F73B14A1FAE3E8DDC929E6BFBE0256EE2F477028`
 - ADB: `C:\Users\balaj\AppData\Local\Android\Sdk\platform-tools\adb.exe`
 
-The Redmi Note 7 Pro (`300adec6`) is attached and authorized for adb. The first install attempt was
-blocked by MIUI with `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`; visual sign-off stays
-pending until MIUI USB installation is approved and the APK opens. Install with:
+The Redmi Note 7 Pro (`300adec6`) is attached and authorized for adb. After MIUI USB installation was
+approved and the signature-mismatched previous app was removed, `adb install -r` succeeded and
+`app.hypertrophy/.MainActivity` was launched. The install command was:
 
 ```powershell
 & "C:\Users\balaj\AppData\Local\Android\Sdk\platform-tools\adb.exe" devices -l
@@ -92,3 +93,8 @@ pending until MIUI USB installation is approved and the APK opens. Install with:
 - 2026-11-29: Redmi Note 7 Pro (`300adec6`) appeared in `adb devices -l`. `adb install -r` failed
   with `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`; awaiting MIUI Install via USB
   authorization.
+- 2026-11-29: MIUI restriction cleared. The retry failed with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`
+  because the previously installed `app.hypertrophy` used a different signing key.
+- 2026-11-29: user approved a full uninstall. `adb uninstall app.hypertrophy` succeeded, followed by a
+  successful `adb install -r`. `app.hypertrophy/.MainActivity` was launched and confirmed as the
+  focused activity. Manual 3D viewer checks are pending user confirmation.
