@@ -70,6 +70,11 @@ Status after Phase 4: Gamification is 7 complete, 0 partial, 0 missing. All othe
 unchanged from the previous status. Core total after Phase 4 is 48 complete, 9 partial,
 5 missing.
 
+Status after the Phase 5 backend slice: the social backend contracts and privacy enforcement are built
+and verified, but the Android social cache, realtime wiring, invitations UI, notifications, and final
+verification are still pending. Phase 5 is not closed; core totals remain 48 complete, 9 partial,
+5 missing until the full phase exits 0.
+
 ### UI and UX
 
 - C: dual themes with exact Phoenix tokens (`core/designsystem/.../theme/Color.kt`, `Theme.kt`,
@@ -274,6 +279,32 @@ All Challenges and Gamification requirements must work offline first and keep th
    summaries are cached by Room, and queued writes drain through the existing outbox when a token is
    available.
 
+## 4.5 Phase 5 acceptance criteria
+
+All Social Fitness and Friend Groups requirements must be offline first and local-only for AI:
+
+1. Private groups: squad creation, six-character codes, and `hypertrophy://join/<code>` deep links
+   remain supported, with invite-link sharing available from the squad screen.
+2. Live status: Android sends real presence transitions from the coach lifecycle; stealth mode hides
+   presence and suppresses live set progress on both client and server.
+3. Workout together: a host session uses the squad's cached queue, persists that state in Room, and
+   launching the session opens the coach with the same exercises for every connected member.
+4. Group activity feed: workout completions, PRs, challenges, goals, battles, invitations, and host
+   starts produce idempotent D1 activity rows; Android caches them in Room and the squad screen
+   observes the cached feed with unread state.
+5. Group chat: WebSocket and REST messages write immediately to Room; the UI renders only Room
+   state, so history survives process death.
+6. Workout invitations: members can invite a teammate with a workout plan; invitations are queued
+   through Room and `sync_outbox`, and accepting one creates a local scheduled workout that opens in
+   the coach.
+7. Activity notifications: new teammate activity raises a free local notification only when the
+   athlete is not in stealth mode; notification permission is requested at runtime and no paid push
+   service is used.
+8. Privacy controls: stealth mode is persisted in Room and D1, enforced on socket presence and live
+   set events, and prevents squad attribution of completed workouts.
+9. Leaderboards and challenges: Phase 4 cached weekly rankings and challenge progress remain
+   visible from the squad surface without introducing a second source of truth.
+
 ## 5. Non-negotiable invariants
 
 - Windows host: use `.\gradlew.bat`, never `./gradlew`.
@@ -352,3 +383,8 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
   tests and `assembleDebug` exited 0 from `android`; TypeScript, Wrangler dry-run, and 34 Vitest
   tests exited 0 from `backend`. Phase 4 Challenges and Gamification is complete; next sequential
   phase is Phase 5 Social Fitness and Friend Groups.
+- 2026-11-29: Phase 5 backend social contracts built. D1 activity and invitation tables, idempotent
+  social sync handlers, stealth enforcement, social snapshot endpoint, and Durable Object activity
+  broadcast are in place. Backend verification passed: `npx tsc --noEmit`, `npx vitest run` with 39
+  tests, and `npx wrangler deploy --dry-run` exited 0. Android social work remains pending; see
+  `docs/PHASE_5_STATUS.md`.
