@@ -21,6 +21,7 @@ import app.hypertrophy.core.designsystem.component.FireTransitionContainer
 import app.hypertrophy.feature.coach.CoachRoute
 import app.hypertrophy.feature.profile.ProfileRoute
 import app.hypertrophy.feature.profile.ProgressRoute
+import app.hypertrophy.feature.squad.GamificationRoute
 import app.hypertrophy.feature.squad.SquadRoute
 import app.hypertrophy.feature.today.DashboardCollapseSignal
 import app.hypertrophy.feature.today.TodayRoute
@@ -113,7 +114,19 @@ fun HypertrophyApp(initialInviteCode: String? = null) {
                 )
             }
             composable("squad") {
-                SquadRoute()
+                SquadRoute(
+                    onOpenGamification = { squadId ->
+                        navController.navigate("gamification/${Uri.encode(squadId)}") {
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+            composable(
+                route = "gamification/{squadId}",
+                arguments = listOf(navArgument("squadId") { type = NavType.StringType }),
+            ) { entry ->
+                GamificationRoute(onBack = { navController.popBackStack() })
             }
             composable("profile") {
                 ProfileRoute(
@@ -133,7 +146,14 @@ fun HypertrophyApp(initialInviteCode: String? = null) {
                 arguments = listOf(navArgument("code") { type = NavType.StringType }),
             ) { entry ->
                 val code = entry.arguments?.getString("code").orEmpty()
-                SquadRoute(initialInviteCode = code)
+                SquadRoute(
+                    initialInviteCode = code,
+                    onOpenGamification = { squadId ->
+                        navController.navigate("gamification/${Uri.encode(squadId)}") {
+                            launchSingleTop = true
+                        }
+                    },
+                )
             }
         }
         }

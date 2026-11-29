@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +46,7 @@ import java.util.Locale
 
 @Composable
 fun SquadRoute(
+    onOpenGamification: (String) -> Unit,
     initialInviteCode: String? = null,
     viewModel: SquadViewModel = hiltViewModel(),
 ) {
@@ -64,6 +66,7 @@ fun SquadRoute(
         onToggleStealth = viewModel::setStealthMode,
         onCreateHostSession = viewModel::createHostSession,
         onStartHostSession = viewModel::startHostSession,
+        onOpenGamification = onOpenGamification,
     )
 }
 
@@ -77,6 +80,7 @@ fun SquadScreen(
     onToggleStealth: (Boolean) -> Unit,
     onCreateHostSession: (Int) -> Unit,
     onStartHostSession: () -> Unit,
+    onOpenGamification: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPhoenixColors.current
@@ -186,6 +190,17 @@ fun SquadScreen(
                         text = if (selected) "Open" else "Connect",
                         color = colors.solarGold,
                     )
+                }
+                if (selected) {
+                    TextButton(
+                        onClick = { onOpenGamification(squad.id) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.gamification_open),
+                            color = colors.crimsonPrimary,
+                        )
+                    }
                 }
             }
         }

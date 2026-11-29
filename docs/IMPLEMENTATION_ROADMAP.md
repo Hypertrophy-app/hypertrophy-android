@@ -47,7 +47,7 @@ Legend: C = complete, P = partial, M = missing.
 | Social | 2 | 5 | 3 |
 | Planner | 10 | 0 | 0 |
 | Analytics | 9 | 0 | 0 |
-| Gamification | 2 | 1 | 4 |
+| Gamification | 7 | 0 | 0 |
 | Quality of life | 4 | 4 | 2 |
 | Future expansion | 0 | 4 | 4 |
 
@@ -65,6 +65,10 @@ remain unchanged from the previous status. Core total after Phase 2 is 38 comple
 Status after Phase 3: Analytics is 9 complete, 0 partial, 0 missing. All other rows remain
 unchanged from the previous status. Core total after Phase 3 is 43 complete, 10 partial,
 9 missing.
+
+Status after Phase 4: Gamification is 7 complete, 0 partial, 0 missing. All other rows remain
+unchanged from the previous status. Core total after Phase 4 is 48 complete, 9 partial,
+5 missing.
 
 ### UI and UX
 
@@ -127,9 +131,11 @@ unchanged from the previous status. Core total after Phase 3 is 43 complete, 10 
 
 ### Gamification
 
-- C: consistency streaks; achievement badges.
-- P: milestones are PR rows and static badges, no timeline.
-- M: battles, group goals, challenge creation, and in-app weekly rankings.
+- C: consistency streaks; achievement badges; challenge creation with server-computed progress;
+  group goals with aggregate squad progress; workout battles with deterministic outcomes; cached
+  weekly rankings; unified personal milestone timeline.
+- P: none.
+- M: none.
 
 ### Quality of life
 
@@ -154,8 +160,8 @@ section 6 exit with code 0. Do not start the next phase early.
 2. Phase 1, AI Fitness Coach, complete.
 3. Phase 2, Workout Planner and Management, complete.
 4. Phase 3, Progress Tracking and Analytics, complete.
-5. Phase 4, Challenges and Gamification, current phase.
-6. Phase 5, Social Fitness and Friend Groups.
+5. Phase 4, Challenges and Gamification, complete.
+6. Phase 5, Social Fitness and Friend Groups, current phase.
 7. Phase 6, Quality of Life, including 3D form viewer, reminders, Health Connect reads, and sync.
 8. Phase 7, Future Expansion.
 
@@ -248,6 +254,26 @@ All Analytics requirements must be computed locally from Room session rows:
    semantics, exposes 48dp touch targets, and observes Room `Flow<T>` state only.
 7. Privacy: no camera frames, landmarks, or raw pose streams are stored or transmitted by analytics.
 
+## 4.4 Phase 4 acceptance criteria
+
+All Challenges and Gamification requirements must work offline first and keep the UI Room-driven:
+
+1. Challenges: athletes create challenges locally; creation writes Room plus `sync_outbox`; the
+   backend validates squad membership and computes per-member progress from synced sessions.
+2. Group goals: creation is durable offline, and the backend caches squad aggregate progress,
+   contributor count, and completion state for the active window.
+3. Workout battles: creation validates a distinct squad opponent, and status and winner are derived
+   deterministically from server-cached progress rather than client guesses.
+4. Weekly rankings: Android and Cloudflare share UTC ISO week keys; the backend ranks every squad
+   member by volume and session count, and Android renders only the cached Room snapshot.
+5. Personal milestones: one local timeline combines PRs, badges, first workout, consistency streaks,
+   challenge completions, goal completions, battle wins, and weekly podium finishes.
+6. UI compliance: the gamification screen honours `LocalPhoenixColors`, uses string resources and
+   semantics, exposes 48dp touch targets, and observes Room `Flow<T>` state only.
+7. Privacy and sync: no camera frames, landmarks, or raw pose streams are sent; only compact
+   summaries are cached by Room, and queued writes drain through the existing outbox when a token is
+   available.
+
 ## 5. Non-negotiable invariants
 
 - Windows host: use `.\gradlew.bat`, never `./gradlew`.
@@ -322,3 +348,7 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
   tests and `assembleDebug` exited 0 from `android`; TypeScript and Wrangler dry-run exited 0 from
   `backend`. Phase 3 Progress Tracking and Analytics is complete; next sequential phase is Phase 4
   Gamification.
+- 2026-11-29: final Phase 4 verification passed on the exact pending source state. Android unit
+  tests and `assembleDebug` exited 0 from `android`; TypeScript, Wrangler dry-run, and 34 Vitest
+  tests exited 0 from `backend`. Phase 4 Challenges and Gamification is complete; next sequential
+  phase is Phase 5 Social Fitness and Friend Groups.
