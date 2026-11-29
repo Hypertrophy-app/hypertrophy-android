@@ -45,7 +45,7 @@ Legend: C = complete, P = partial, M = missing.
 | UI and UX | 4 | 2 | 0 |
 | AI coach | 5 | 5 | 0 |
 | Social | 2 | 5 | 3 |
-| Planner | 6 | 4 | 0 |
+| Planner | 10 | 0 | 0 |
 | Analytics | 4 | 5 | 0 |
 | Gamification | 2 | 1 | 4 |
 | Quality of life | 4 | 4 | 2 |
@@ -56,6 +56,10 @@ unchanged from the baseline. Core total after Phase 0 is 29 complete, 24 partial
 
 Status after Phase 1: AI Fitness Coach is 10 complete, 0 partial, 0 missing. All other rows
 remain unchanged from the previous status. Core total after Phase 1 is 34 complete, 19 partial,
+9 missing.
+
+Status after Phase 2: Workout Planner is 10 complete, 0 partial, 0 missing. All other rows
+remain unchanged from the previous status. Core total after Phase 2 is 38 complete, 15 partial,
 9 missing.
 
 ### UI and UX
@@ -99,10 +103,15 @@ remain unchanged from the previous status. Core total after Phase 1 is 34 comple
 
 ### Planner
 
-- C: builder, weekly schedule, templates, smart rescheduling, rest timer, rest days.
-- P: library has 30 exercises but `ExerciseCatalog.kt` sets `instructionsJson = "[]"`; logging has
-  no explicit duration field; substitution returns one automatic candidate; offline use requires a
-  Clerk session and 3D model downloads need network until cached.
+- C: searchable local exercise library with non-empty instructions and metadata; custom workout
+  builder and templates with sets, reps, weight, rest, tempo, exercise selection, duplicate, reorder,
+  and delete; weekly planner with move, copy, remove, explicit rest days, and immutable completed
+  days; coached and manual logging with explicit duration, per-exercise detail, and durable outbox
+  rows; recovery-aware smart rescheduling with accept, dismiss, and manual target selection;
+  app-scoped rest timer with controls across navigation; ranked local substitutions with explicit
+  user choice; fully offline creation, scheduling, editing, and logging on a stable device identity;
+  dual-theme, resource-driven, semantic planner UI backed by Room flows.
+- P: none.
 
 ### Analytics
 
@@ -137,8 +146,8 @@ section 6 exit with code 0. Do not start the next phase early.
 
 1. Phase 0, UI and UX, complete.
 2. Phase 1, AI Fitness Coach, complete.
-3. Phase 2, Workout Planner and Management, current phase.
-4. Phase 3, Progress Tracking and Analytics.
+3. Phase 2, Workout Planner and Management, complete.
+4. Phase 3, Progress Tracking and Analytics, current phase.
 5. Phase 4, Challenges and Gamification.
 6. Phase 5, Social Fitness and Friend Groups.
 7. Phase 6, Quality of Life, including 3D form viewer, reminders, Health Connect reads, and sync.
@@ -282,3 +291,6 @@ committed. `backend/node_modules` was installed with `npm ci`. CI was corrected 
   `$env:JAVA_HOME='C:\Program Files\Java\jdk-21'; .\gradlew.bat testDebugUnitTest assembleDebug`
   exited 0 from `android`; `npx tsc --noEmit` and `npx wrangler deploy --dry-run` exited 0 from
   `backend`. Phase 1 AI Fitness Coach is complete; next sequential phase is Phase 2 Planner.
+- 2026-11-29: final Phase 2 verification passed on the exact pending source state. Android unit
+  tests and `assembleDebug` exited 0 from `android`; TypeScript and Wrangler dry-run exited 0 from
+  `backend`. Phase 2 Workout Planner is complete; next sequential phase is Phase 3 Analytics.
