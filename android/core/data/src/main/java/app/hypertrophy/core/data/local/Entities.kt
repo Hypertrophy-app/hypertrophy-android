@@ -92,6 +92,70 @@ data class ChallengeEntity(
     @ColumnInfo(name = "starts_at") val startsAt: Long,
     @ColumnInfo(name = "ends_at") val endsAt: Long,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "created_by") val createdBy: String = "",
+)
+
+@Entity(
+    tableName = "challenge_progress",
+    primaryKeys = ["challenge_id", "user_id"],
+    indices = [Index(value = ["challenge_id"])],
+)
+data class ChallengeProgressEntity(
+    @ColumnInfo(name = "challenge_id") val challengeId: String,
+    @ColumnInfo(name = "user_id") val userId: String,
+    @ColumnInfo(name = "progress_value") val progressValue: Double,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+@Entity(tableName = "group_goals", indices = [Index(value = ["squad_id", "ends_at"])])
+data class GroupGoalEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "squad_id") val squadId: String,
+    val title: String,
+    @ColumnInfo(name = "metric_type") val metricType: String,
+    @ColumnInfo(name = "target_value") val targetValue: Long,
+    @ColumnInfo(name = "starts_at") val startsAt: Long,
+    @ColumnInfo(name = "ends_at") val endsAt: Long,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "created_by") val createdBy: String = "",
+)
+
+@Entity(tableName = "group_goal_progress", primaryKeys = ["goal_id"])
+data class GroupGoalProgressEntity(
+    @ColumnInfo(name = "goal_id") val goalId: String,
+    @ColumnInfo(name = "progress_value") val progressValue: Double,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+@Entity(tableName = "battles", indices = [Index(value = ["squad_id", "ends_at"])])
+data class BattleEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "squad_id") val squadId: String,
+    @ColumnInfo(name = "challenger_id") val challengerId: String,
+    @ColumnInfo(name = "opponent_id") val opponentId: String,
+    @ColumnInfo(name = "metric_type") val metricType: String,
+    @ColumnInfo(name = "target_value") val targetValue: Long,
+    @ColumnInfo(name = "starts_at") val startsAt: Long,
+    @ColumnInfo(name = "ends_at") val endsAt: Long,
+    val status: String,
+    @ColumnInfo(name = "winner_id") val winnerId: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+@Entity(
+    tableName = "weekly_rankings",
+    primaryKeys = ["squad_id", "week_key", "user_id"],
+    indices = [Index(value = ["squad_id", "week_key", "rank"])],
+)
+data class WeeklyRankingEntity(
+    @ColumnInfo(name = "squad_id") val squadId: String,
+    @ColumnInfo(name = "week_key") val weekKey: String,
+    @ColumnInfo(name = "user_id") val userId: String,
+    @ColumnInfo(name = "display_name") val displayName: String,
+    @ColumnInfo(name = "volume_kg") val volumeKg: Double,
+    @ColumnInfo(name = "sessions") val sessions: Int,
+    val rank: Int,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
 )
 
 @Entity(tableName = "user_badges", primaryKeys = ["user_id", "badge_code"])
