@@ -159,7 +159,9 @@ export class SquadRoomDO extends DurableObject<Env> {
     state: HostSessionState,
     startedAt: number,
   ): Promise<void> {
-    if (attachment.stealth) return;
+    const stealth = await this.authoritativeStealth(attachment.userId);
+    attachment.stealth = stealth;
+    if (stealth) return;
 
     try {
       const user = await this.env.DB.prepare("SELECT display_name FROM users WHERE id = ?")
