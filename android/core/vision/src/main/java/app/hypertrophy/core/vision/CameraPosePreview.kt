@@ -94,6 +94,7 @@ fun CameraPosePreview(
         val providerFuture = ProcessCameraProvider.getInstance(context)
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val analyzer = PoseImageAnalyzer(helper)
+        var disposed = false
 
         executor.execute {
             // The helper already reports the underlying load failure through
@@ -102,8 +103,10 @@ fun CameraPosePreview(
 
             providerFuture.addListener(
                 {
+                    if (disposed) return@addListener
                     try {
                         val provider = providerFuture.get()
+                        if (disposed) return@addListener
                         val selector = CameraSelector.Builder()
                             .requireLensFacing(lensFacing)
                             .build()
@@ -132,8 +135,15 @@ fun CameraPosePreview(
         }
 
         onDispose {
-            runCatching {
-                if (providerFuture.isDone) providerFuture.get().unbindAll()
+            disposed = true
+            if (providerFuture.isDone) {
+                runCatching { providerFuture.get().unbindAll() }
+            } else {
+                // A late provider must never bind a camera to a disposed analyzer.
+                providerFuture.addListener(
+                    { runCatching { providerFuture.get().unbindAll() } },
+                    mainExecutor,
+                )
             }
             executor.shutdownNow()
             analyzer.close()
