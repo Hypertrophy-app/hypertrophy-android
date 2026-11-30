@@ -33,6 +33,17 @@ import {
 
 type AppEnv = { Bindings: Env; Variables: AuthVariables };
 
+/** D1 accepts at most 100 bound parameters; leave headroom for the user id. */
+const D1_IN_VALUES_LIMIT = 90;
+
+function chunkValues<T>(values: T[], size = D1_IN_VALUES_LIMIT): T[][] {
+  const chunks: T[][] = [];
+  for (let index = 0; index < values.length; index += size) {
+    chunks.push(values.slice(index, index + size));
+  }
+  return chunks;
+}
+
 const setSchema = z.object({
   exerciseId: z.string().min(1).max(80),
   setIndex: z.number().int().min(0).max(100),
@@ -304,6 +315,14 @@ apiRoutes.post("/sync", async (c) => {
   const incomingSessionIds = [
     ...new Set([...parsedSessions.values()].map((session) => session.id)),
   ];
+  const existingSessionOwners = new Map<string, string>();
+  for (const ids of chunkValues(incomingSessionIds)) {
+    const rows = await db
+      .select({ id: workoutSessions.id, userId: workoutSessions.userId })
+      .from(workoutSessions)
+      .where(inArray(workoutSessions.id, ids));
+    for (const row of rows) existingSessionOwners.set(row.id, row.userId);
+  }
 
   // Privacy is read from D1, never from the client, so stealth survives a
   // reconnect and cannot be bypassed by a crafted socket frame.
@@ -392,16 +411,7 @@ apiRoutes.post("/sync", async (c) => {
 
     // Defensive second guard: a session that already exists (for example it
     // was written by POST /v1/workouts/sessions) must not produce cards again.
-    const existingSessionIds = new Set<string>();
-    if (incomingSessionIds.length > 0) {
-      const existingRows = await db
-        .select({ id: workoutSessions.id })
-        .from(workoutSessions)
-        .where(inArray(workoutSessions.id, incomingSessionIds));
-      for (const row of existingRows) {
-        existingSessionIds.add(row.id);
-      }
-    }
+    const existingSessionIds = new Set(existingSessionOwners.keys());
 
     // Sync writes are batched, so the incoming rows are invisible to this
     // query. Excluding every incoming session id also stops an entry from
@@ -490,6 +500,11 @@ apiRoutes.post("/sync", async (c) => {
     if (entry.entityType === "workout_session") {
       const session = parsedSessions.get(entry.id);
       if (!session) continue; // Already reported in `failed`.
+      const ownerId = existingSessionOwners.get(session.id);
+      if (ownerId && ownerId !== userId) {
+        failed.push({ id: entry.id, error: "not_owner" });
+        continue;
+      }
 
       const squadId =
         session.squadId && memberSquadIds.has(session.squadId) ? session.squadId : null;
@@ -497,32 +512,27 @@ apiRoutes.post("/sync", async (c) => {
       const totalVolumeKg = Math.round(
         session.sets.reduce((sum, set) => sum + set.reps * set.weightKg, 0),
       );
+      const values = {
+        title: session.title,
+        startedAt: session.startedAt,
+        endedAt,
+        durationSeconds: session.durationSeconds,
+        totalVolumeKg,
+        setsJson: JSON.stringify(session.sets),
+      };
       statements.push(
         db
           .insert(workoutSessions)
-          .values({
-            id: session.id,
-            userId,
-            squadId,
-            title: session.title,
-            startedAt: session.startedAt,
-            endedAt,
-            durationSeconds: session.durationSeconds,
-            totalVolumeKg,
-            setsJson: JSON.stringify(session.sets),
-            createdAt: now,
-          })
-          .onConflictDoUpdate({
-            target: workoutSessions.id,
-            set: {
-              title: session.title,
-              startedAt: session.startedAt,
-              endedAt,
-              durationSeconds: session.durationSeconds,
-              totalVolumeKg,
-              setsJson: JSON.stringify(session.sets),
-            },
-          }),
+          .values({ id: session.id, userId, squadId, ...values, createdAt: now })
+          .onConflictDoNothing(),
+      );
+      // The update is scoped to the owner as well, closing the race where a
+      // session id is learned between the ownership read and this batch.
+      statements.push(
+        db
+          .update(workoutSessions)
+          .set(values)
+          .where(and(eq(workoutSessions.id, session.id), eq(workoutSessions.userId, userId))),
       );
     } else if (entry.entityType === "challenge") {
       const challenge = parsedChallenges.get(entry.id);
