@@ -1015,7 +1015,7 @@ private fun RowScope.TempoLabel(
 ) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        style = PhoenixMonoTextStyle.copy(fontSize = 12.sp, lineHeight = 16.sp),
         color = if (active) colors.textPrimary else colors.textSecondary,
         modifier = Modifier.weight(weight),
     )

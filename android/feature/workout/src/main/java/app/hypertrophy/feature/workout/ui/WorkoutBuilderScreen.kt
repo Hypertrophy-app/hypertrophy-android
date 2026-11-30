@@ -1434,6 +1434,7 @@ private fun BuilderCard(
             ) {
                 Text(
                     stringResource(R.string.planner_tempo_value, tempoLabel, item.tempo.label),
+                    style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 18.sp),
                     color = colors.textGold,
                 )
             }
