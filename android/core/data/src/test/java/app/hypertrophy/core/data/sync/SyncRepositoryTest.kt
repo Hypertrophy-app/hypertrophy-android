@@ -1,8 +1,11 @@
 package app.hypertrophy.core.data.sync
 
+import app.hypertrophy.core.data.local.ChallengeProgressEntity
+import app.hypertrophy.core.data.local.HealthSummaryEntity
 import app.hypertrophy.core.data.local.PersonalRecordEntity
 import app.hypertrophy.core.data.local.PersonalRecordWithExercise
 import app.hypertrophy.core.data.local.SyncOutboxEntity
+import app.hypertrophy.core.data.local.SyncStateEntity
 import app.hypertrophy.core.data.local.WorkoutDao
 import app.hypertrophy.core.data.local.WorkoutSessionEntity
 import io.ktor.client.HttpClient
@@ -21,9 +24,22 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class FakeWorkoutDao(initial: List<SyncOutboxEntity> = emptyList()) : WorkoutDao {
+private class FakeWorkoutDao(
+    initial: List<SyncOutboxEntity> = emptyList(),
+    initialSessions: List<WorkoutSessionEntity> = emptyList(),
+    initialProgress: List<ChallengeProgressEntity> = emptyList(),
+    initialHealth: List<HealthSummaryEntity> = emptyList(),
+    initialSyncState: SyncStateEntity? = null,
+) : WorkoutDao {
     val outbox = initial.toMutableList()
+    var sessions = initialSessions.toMutableList()
+    var progress = initialProgress.toMutableList()
+    var health = initialHealth.toMutableList()
+    var syncState = initialSyncState
     var sessionUpserts = 0
+    var sessionBatchUpserts = 0
+    var progressBatchUpserts = 0
+    var healthBatchUpserts = 0
 
     override fun observeSessions(userId: String): Flow<List<WorkoutSessionEntity>> = flowOf(emptyList())
 
@@ -69,6 +85,16 @@ private class FakeWorkoutDao(initial: List<SyncOutboxEntity> = emptyList()) : Wo
 
     override suspend fun upsertSession(session: WorkoutSessionEntity) {
         sessionUpserts++
+        sessions.removeAll { it.id == session.id }
+        sessions += session
+    }
+
+    override suspend fun upsertSessions(rows: List<WorkoutSessionEntity>) {
+        sessionBatchUpserts++
+        rows.forEach { row ->
+            sessions.removeAll { it.id == row.id }
+            sessions += row
+        }
     }
 
     override suspend fun enqueueOutbox(entry: SyncOutboxEntity) {
@@ -99,6 +125,41 @@ private class FakeWorkoutDao(initial: List<SyncOutboxEntity> = emptyList()) : Wo
             outbox[index] = old.copy(attempts = old.attempts + 1)
         }
     }
+
+    override suspend fun upsertChallengeProgress(rows: List<ChallengeProgressEntity>) {
+        progressBatchUpserts++
+        rows.forEach { row ->
+            progress.removeAll { it.challengeId == row.challengeId && it.userId == row.userId }
+            progress += row
+        }
+    }
+
+    override suspend fun upsertHealthSummaries(rows: List<HealthSummaryEntity>) {
+        healthBatchUpserts++
+        rows.forEach { row ->
+            health.removeAll { it.userId == row.userId && it.dayEpoch == row.dayEpoch }
+            health += row
+        }
+    }
+
+    override suspend fun findSyncState(userId: String): SyncStateEntity? =
+        syncState?.takeIf { it.userId == userId }
+
+    override suspend fun upsertSyncState(state: SyncStateEntity) {
+        syncState = state
+    }
+
+    override suspend fun sessionsSince(userId: String, sinceMillis: Long): List<WorkoutSessionEntity> =
+        sessions.filter { it.userId == userId && it.createdAt >= sinceMillis }
+
+    override suspend fun sessionsForUser(userId: String): List<WorkoutSessionEntity> =
+        sessions.filter { it.userId == userId }
+
+    override suspend fun challengeProgressForUser(userId: String): List<ChallengeProgressEntity> =
+        progress.filter { it.userId == userId }
+
+    override suspend fun healthSummariesForUser(userId: String): List<HealthSummaryEntity> =
+        health.filter { it.userId == userId }
 }
 
 private fun entry(
@@ -115,6 +176,53 @@ private fun entry(
     payloadJson = payloadJson,
     createdAt = createdAt,
 )
+
+private fun session(
+    id: String,
+    createdAt: Long,
+    title: String = "Local workout",
+    userId: String = "user-1",
+) = WorkoutSessionEntity(
+    id = id,
+    userId = userId,
+    squadId = null,
+    title = title,
+    startedAt = createdAt - 10L,
+    endedAt = createdAt,
+    totalVolumeKg = 100.0,
+    setsJson = "[]",
+    createdAt = createdAt,
+)
+
+private fun progress(
+    challengeId: String,
+    updatedAt: Long,
+    userId: String = "user-1",
+) = ChallengeProgressEntity(
+    challengeId = challengeId,
+    userId = userId,
+    displayName = "Athlete",
+    progressValue = 1.0,
+    updatedAt = updatedAt,
+)
+
+private fun health(
+    dayEpoch: Long,
+    updatedAt: Long,
+    userId: String = "user-1",
+) = HealthSummaryEntity(
+    userId = userId,
+    dayEpoch = dayEpoch,
+    steps = 1000L,
+    updatedAt = updatedAt,
+)
+
+private fun pullBody(
+    pulledAt: Long = 500L,
+    sessions: String = "[]",
+    progress: String = "[]",
+    health: String = "[]",
+) = """{"since":0,"pulledAt":$pulledAt,"sessions":$sessions,"challengeProgress":$progress,"healthSummaries":$health}"""
 
 class SyncRepositoryTest {
     private fun repository(
@@ -269,5 +377,109 @@ class SyncRepositoryTest {
 
         assertEquals(0, repo.syncPending("user-1"))
         assertNull(dao.outbox.single().syncedAt)
+    }
+
+    @Test
+    fun pullMergesNewerRemoteRowsAndAdvancesCursor() = runBlocking {
+        val dao = FakeWorkoutDao(
+            initialSessions = listOf(session("s1", 100L)),
+            initialProgress = listOf(progress("c1", 100L)),
+            initialHealth = listOf(health(10L, 100L)),
+        )
+        val response = pullBody(
+            pulledAt = 500L,
+            sessions = """[
+                {"id":"s1","title":"Remote workout","startedAt":90,"endedAt":200,"durationSeconds":110,"totalVolumeKg":200.0,"setsJson":"[]","createdAt":200},
+                {"id":"s2","title":"Restored workout","startedAt":290,"endedAt":300,"durationSeconds":10,"totalVolumeKg":50.0,"setsJson":"[]","createdAt":300}
+            ]""",
+            progress = """[
+                {"challengeId":"c1","userId":"user-1","squadId":"sq-1","displayName":"Athlete","progressValue":9.0,"updatedAt":200,"createdAt":50},
+                {"challengeId":"c2","userId":"user-1","squadId":"sq-1","displayName":"Athlete","progressValue":2.0,"updatedAt":300,"createdAt":100}
+            ]""",
+            health = """[
+                {"userId":"user-1","dayEpoch":10,"steps":5000,"distanceMeters":3000.0,"activeCalories":400.0,"workoutMinutes":45,"updatedAt":200},
+                {"userId":"user-1","dayEpoch":11,"steps":7000,"distanceMeters":4200.0,"activeCalories":520.0,"workoutMinutes":60,"updatedAt":300}
+            ]""",
+        )
+        val repo = repository(dao, responseBody = response)
+
+        assertEquals(6, repo.pullSnapshot("user-1"))
+        assertEquals(2, dao.sessions.size)
+        assertEquals("Remote workout", dao.sessions.first { it.id == "s1" }.title)
+        assertTrue(dao.sessions.any { it.id == "s2" })
+        assertEquals(2, dao.progress.size)
+        assertEquals(9.0, dao.progress.first { it.challengeId == "c1" }.progressValue, 0.0)
+        assertEquals(2, dao.health.size)
+        assertEquals(5000L, dao.health.first { it.dayEpoch == 10L }.steps)
+        assertEquals(500L, dao.syncState?.lastPullAt)
+        assertEquals(1, dao.sessionBatchUpserts)
+        assertEquals(1, dao.progressBatchUpserts)
+        assertEquals(1, dao.healthBatchUpserts)
+    }
+
+    @Test
+    fun pullKeepsLocalRowsOnTiesAndNewerLocalRows() = runBlocking {
+        val dao = FakeWorkoutDao(
+            initialSessions = listOf(session("s1", 200L, "Local wins tie")),
+            initialProgress = listOf(progress("c1", 300L)),
+            initialHealth = listOf(health(10L, 300L)),
+        )
+        val response = pullBody(
+            sessions = """[{"id":"s1","title":"Stale remote","startedAt":1,"endedAt":200,"totalVolumeKg":1.0,"setsJson":"[]","createdAt":200}]""",
+            progress = """[{"challengeId":"c1","userId":"user-1","progressValue":99.0,"updatedAt":300}]""",
+            health = """[{"userId":"user-1","dayEpoch":10,"steps":9999,"updatedAt":300}]""",
+        )
+        val repo = repository(dao, responseBody = response)
+
+        assertEquals(0, repo.pullSnapshot("user-1"))
+        assertEquals("Local wins tie", dao.sessions.single().title)
+        assertEquals(1.0, dao.progress.single().progressValue, 0.0)
+        assertEquals(1000L, dao.health.single().steps)
+        assertEquals(0, dao.sessionBatchUpserts)
+        assertEquals(0, dao.progressBatchUpserts)
+        assertEquals(0, dao.healthBatchUpserts)
+        assertEquals(500L, dao.syncState?.lastPullAt)
+    }
+
+    @Test
+    fun pullUsesPersistedCursorAndIgnoresMalformedSnapshot() = runBlocking {
+        val dao = FakeWorkoutDao(
+            initialSyncState = SyncStateEntity("user-1", 42L, 40L),
+        )
+        var url: String? = null
+        val repo = repository(
+            dao,
+            responseBody = "not json",
+            onRequest = { request -> url = request.url.toString() },
+        )
+
+        assertEquals(0, repo.pullSnapshot("user-1"))
+        assertTrue(url!!.contains("since=42"))
+        assertEquals(42L, dao.syncState?.lastPullAt)
+        assertTrue(dao.sessions.isEmpty())
+    }
+
+    @Test
+    fun pullIgnoresRowsOwnedByAnotherUser() = runBlocking {
+        val dao = FakeWorkoutDao()
+        val response = pullBody(
+            progress = """[{"challengeId":"c1","userId":"user-2","progressValue":9.0,"updatedAt":200}]""",
+            health = """[{"userId":"user-2","dayEpoch":10,"steps":5000,"updatedAt":200}]""",
+        )
+        val repo = repository(dao, responseBody = response)
+
+        assertEquals(0, repo.pullSnapshot("user-1"))
+        assertTrue(dao.progress.isEmpty())
+        assertTrue(dao.health.isEmpty())
+        assertEquals(500L, dao.syncState?.lastPullAt)
+    }
+
+    @Test
+    fun pullFailureLeavesCursorUntouched() = runBlocking {
+        val dao = FakeWorkoutDao()
+        val repo = repository(dao, status = HttpStatusCode.ServiceUnavailable)
+
+        assertEquals(0, repo.pullSnapshot("user-1"))
+        assertNull(dao.syncState)
     }
 }

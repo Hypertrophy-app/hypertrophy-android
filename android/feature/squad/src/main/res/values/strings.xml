@@ -125,6 +125,17 @@
     <string name="squad_host_queue_row">%1$d sets x %2$d reps - %3$ds rest</string>
     <string name="squad_host_queue_empty">The host has not added exercises yet.</string>
     <string name="squad_host_rest_value">Rest %1$ds between sets</string>
+    <string name="squad_host_editor_title">Edit preset</string>
+    <string name="squad_host_editor_hint">Reorder exercises and set each break before starting.</string>
+    <string name="squad_host_move_up">Up</string>
+    <string name="squad_host_move_down">Down</string>
+    <string name="squad_host_move_up_description">Move %1$s up</string>
+    <string name="squad_host_move_down_description">Move %1$s down</string>
+    <string name="squad_host_break_less">Less break</string>
+    <string name="squad_host_break_more">More break</string>
+    <string name="squad_host_break_less_description">Reduce break for %1$s</string>
+    <string name="squad_host_break_more_description">Increase break for %1$s</string>
+    <string name="squad_host_break_value">Break %1$ds</string>
     <string name="squad_host_hosted_by">Hosted by %1$s</string>
     <string name="squad_host_you_are_host">You are hosting</string>
     <string name="squad_host_open">Open group workout</string>

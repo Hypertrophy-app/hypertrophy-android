@@ -224,4 +224,70 @@ object Migrations {
             )
         }
     }
+
+    /**
+     * v7 adds local reminder preferences, Health Connect read snapshots, and a
+     * durable two-way sync cursor. Challenge progress also gains squad and time
+     * columns so pull merges can use the same composite-index discipline as D1.
+     */
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE challenge_progress ADD COLUMN squad_id TEXT NOT NULL DEFAULT ''",
+            )
+            db.execSQL(
+                "ALTER TABLE challenge_progress ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0",
+            )
+            db.execSQL("UPDATE challenge_progress SET created_at = updated_at WHERE created_at = 0")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_challenge_progress_squad_id_created_at " +
+                    "ON challenge_progress (squad_id, created_at)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_challenge_progress_user_id_updated_at " +
+                    "ON challenge_progress (user_id, updated_at)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS reminder_settings (" +
+                    "user_id TEXT NOT NULL, " +
+                    "enabled INTEGER NOT NULL, " +
+                    "lead_minutes INTEGER NOT NULL, " +
+                    "reminder_hour INTEGER NOT NULL, " +
+                    "reminder_minute INTEGER NOT NULL, " +
+                    "include_rest_days INTEGER NOT NULL, " +
+                    "updated_at INTEGER NOT NULL, " +
+                    "PRIMARY KEY (user_id))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_reminder_settings_user_id_updated_at " +
+                    "ON reminder_settings (user_id, updated_at)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS health_summaries (" +
+                    "user_id TEXT NOT NULL, " +
+                    "day_epoch INTEGER NOT NULL, " +
+                    "steps INTEGER NOT NULL, " +
+                    "distance_meters REAL NOT NULL, " +
+                    "active_calories REAL NOT NULL, " +
+                    "workout_minutes INTEGER NOT NULL, " +
+                    "updated_at INTEGER NOT NULL, " +
+                    "PRIMARY KEY (user_id, day_epoch))",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_health_summaries_user_id_updated_at " +
+                    "ON health_summaries (user_id, updated_at)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_health_summaries_day_epoch " +
+                    "ON health_summaries (day_epoch)",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS sync_state (" +
+                    "user_id TEXT NOT NULL, " +
+                    "last_pull_at INTEGER NOT NULL, " +
+                    "updated_at INTEGER NOT NULL, " +
+                    "PRIMARY KEY (user_id))",
+            )
+        }
+    }
 }

@@ -42,4 +42,11 @@
     <string name="progress_stat_avg_session">Avg session %1$d min</string>
     <string name="progress_stat_avg_form">Avg form %1$.0f%%</string>
     <string name="progress_stat_best_1rm">Best est. 1RM %1$.0f kg</string>
+    <string name="profile_health_unavailable_message">Health Connect is not available on this device.</string>
+    <string name="profile_health_connected_message">Connected. Workouts export and daily totals can be imported.</string>
+    <string name="profile_health_permission_message">Grant read and write access to sync Health Connect totals.</string>
+    <string name="profile_health_refresh">Import daily totals</string>
+    <string name="profile_health_summary_title">Recent daily totals</string>
+    <string name="profile_health_summary_empty">No local health summaries yet.</string>
+    <string name="profile_health_summary_row">%1$s steps | %2$.1f km | %3$.0f kcal | %4$d min</string>
 </resources>

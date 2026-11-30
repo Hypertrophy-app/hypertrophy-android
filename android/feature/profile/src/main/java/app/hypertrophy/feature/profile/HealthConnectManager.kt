@@ -4,10 +4,15 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Energy
+import app.hypertrophy.core.data.local.HealthSummaryEntity
 import app.hypertrophy.core.data.local.WorkoutSessionEntity
 import java.time.Instant
 import java.time.ZoneId
@@ -28,16 +33,75 @@ class HealthConnectManager(private val context: Context) {
         if (isAvailable) HealthConnectClient.getOrCreate(context) else null
     }
 
-    val permissions: Set<String> = setOf(
+    val writePermissions: Set<String> = setOf(
         HealthPermission.getWritePermission(ExerciseSessionRecord::class),
         HealthPermission.getWritePermission(ActiveCaloriesBurnedRecord::class),
     )
 
-    suspend fun hasWritePermissions(): Boolean {
+    val readPermissions: Set<String> = setOf(
+        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+        HealthPermission.getReadPermission(StepsRecord::class),
+        HealthPermission.getReadPermission(DistanceRecord::class),
+    )
+
+    val permissions: Set<String> = writePermissions + readPermissions
+
+    suspend fun hasWritePermissions(): Boolean = hasPermissions(writePermissions)
+
+    suspend fun hasReadPermissions(): Boolean = hasPermissions(readPermissions)
+
+    private suspend fun hasPermissions(required: Set<String>): Boolean {
         val c = client ?: return false
         val granted = runCatching { c.permissionController.getGrantedPermissions() }
             .getOrDefault(emptySet())
-        return granted.containsAll(permissions)
+        return granted.containsAll(required)
+    }
+
+    /**
+     * Reads only daily aggregate totals. No record stream, route, or raw sensor
+     * sample ever leaves Health Connect or enters this app's sync outbox.
+     */
+    suspend fun readDailySummaries(
+        userId: String,
+        days: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): List<HealthSummaryEntity> {
+        val c = client ?: return emptyList()
+        if (!hasReadPermissions()) return emptyList()
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+
+        return (days - 1 downTo 0).mapNotNull { offset ->
+            val date = today.minusDays(offset.toLong())
+            val start = date.atStartOfDay(zone).toInstant()
+            val end = date.plusDays(1).atStartOfDay(zone).toInstant()
+            val aggregate = runCatching {
+                c.aggregate(
+                    AggregateRequest(
+                        metrics = setOf(
+                            StepsRecord.COUNT_TOTAL,
+                            DistanceRecord.DISTANCE_TOTAL,
+                            ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL,
+                            ExerciseSessionRecord.EXERCISE_DURATION_TOTAL,
+                        ),
+                        timeRangeFilter = TimeRangeFilter.between(start, end),
+                    ),
+                )
+            }.getOrNull() ?: return@mapNotNull null
+
+            HealthSummaryEntity(
+                userId = userId,
+                dayEpoch = date.toEpochDay(),
+                steps = aggregate[StepsRecord.COUNT_TOTAL] ?: 0L,
+                distanceMeters = aggregate[DistanceRecord.DISTANCE_TOTAL]?.inMeters ?: 0.0,
+                activeCalories = aggregate[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]
+                    ?.inKilocalories ?: 0.0,
+                workoutMinutes = aggregate[ExerciseSessionRecord.EXERCISE_DURATION_TOTAL]
+                    ?.toMinutes()?.toInt() ?: 0,
+                updatedAt = nowMillis,
+            )
+        }
     }
 
     /**

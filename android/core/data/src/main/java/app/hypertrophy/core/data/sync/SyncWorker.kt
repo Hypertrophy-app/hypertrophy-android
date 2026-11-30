@@ -22,6 +22,9 @@ class SyncWorker @AssistedInject constructor(
         if (AuthSessionStore.currentToken().isNullOrBlank()) return Result.success()
         return runCatching {
             repository.syncPending(userId)
+            // Push first so local writes are durable before the pull cursor
+            // advances; both operations write to Room, never to UI state.
+            repository.pullSnapshot(userId)
         }.fold(
             onSuccess = { Result.success() },
             onFailure = { Result.retry() },

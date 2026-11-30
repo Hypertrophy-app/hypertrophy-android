@@ -6,24 +6,19 @@ and the remaining Quality of Life items. Phase 5 is closed and documented in
 
 ## Current status
 
-The 3D slice is code-complete, verification-protocol-complete, and installed on the physical device.
-Manual visual sign-off is in progress: the app was launched to `MainActivity`, but the viewer checks
-still need user confirmation.
+All Phase 6 implementation slices are code-complete: the local 3D form viewer, smart reminders,
+Health Connect reads, two-way sync, fuller calendar, and host preset editor. Automated Android unit
+tests and `assembleDebug` pass on the current source state. Final phase sign-off remains blocked
+because the backend verification toolchain is unavailable on this workstation, and manual 3D viewer
+visual confirmation is still pending.
 
 Prepared APK:
 
-- Path: `D:\hypertrophy-android\hypertrophy-android\android\app\build\outputs\apk\debug\app-debug.apk`
-- SHA-256: `EDCE31896A1F812B7B198807F73B14A1FAE3E8DDC929E6BFBE0256EE2F477028`
-- ADB: `C:\Users\balaj\AppData\Local\Android\Sdk\platform-tools\adb.exe`
+- Path: `C:\Users\Gowtham\Desktop\hypertrophy-android\android\app\build\outputs\apk\debug\app-debug.apk`
+- SHA-256: `8A425C8E58EDC3EAF6784FFF34F9365B54BA94B6B573ECD7B44A608BCCE6E86A`
 
-The Redmi Note 7 Pro (`300adec6`) is attached and authorized for adb. After MIUI USB installation was
-approved and the signature-mismatched previous app was removed, `adb install -r` succeeded and
-`app.hypertrophy/.MainActivity` was launched. The install command was:
-
-```powershell
-& "C:\Users\balaj\AppData\Local\Android\Sdk\platform-tools\adb.exe" devices -l
-& "C:\Users\balaj\AppData\Local\Android\Sdk\platform-tools\adb.exe" install -r "D:\hypertrophy-android\hypertrophy-android\android\app\build\outputs\apk\debug\app-debug.apk"
-```
+The earlier device handoff record is retained in the verification log below. The current APK has not
+been installed on a device in this session.
 
 ## Scope of the 3D slice
 
@@ -69,12 +64,21 @@ approved and the signature-mismatched previous app was removed, `adb install -r`
 
 ## Remaining Phase 6 work
 
-- Smart reminders backed by local scheduling and Room state.
-- Health Connect reads in addition to the current write-only integration.
-- Two-way sync of completed workout and Health Connect state.
-- Fuller workout calendar beyond the current weekly strip.
-- Host-session preset editor for exercise order and break times.
-- Music control, reorderable dashboard, quick workout, and privacy-first AI are already complete.
+Implementation is complete for every item. Final sign-off is pending backend verification and manual
+device checks:
+
+- Smart reminders use a pure deterministic planner, Room `ReminderSettingsEntity`, local alarms,
+  runtime notification permission, and a boot/periodic reconciler. No push dependency was added.
+- Health Connect reads daily steps, distance, active calories, and workout minutes with explicit
+  read permissions. Compact daily totals land in Room and only daily totals enter `sync_outbox`.
+- Two-way sync drains the outbox, pulls `/api/sync/pull?since=`, merges newer rows into Room with a
+  durable cursor, and keeps local rows on ties. D1 adds typed `challenge_progress` and
+  `health_summaries` handlers with composite indexes.
+- The workout calendar keeps week mode and adds month and agenda modes over the same Room schedule,
+  selected day, and session actions.
+- The host preset editor reorders queue entries and adjusts each exercise break, persists the queue
+  to `HostSessionEntity.queueJson`, and resends `HOST_SESSION_CREATE` to connected teammates.
+- Music control, reorderable dashboard, quick workout, and privacy-first AI remain unchanged.
 
 ## Verification log
 
@@ -98,3 +102,13 @@ approved and the signature-mismatched previous app was removed, `adb install -r`
 - 2026-11-29: user approved a full uninstall. `adb uninstall app.hypertrophy` succeeded, followed by a
   successful `adb install -r`. `app.hypertrophy/.MainActivity` was launched and confirmed as the
   focused activity. Manual 3D viewer checks are pending user confirmation.
+- 2026-11-30: Room v7, local reminders, Health Connect reads, two-way sync, month/agenda calendar,
+  and the host preset editor were implemented. Pure unit tests cover reminder planning, sync merge,
+  and pull cursor/merge behavior.
+- 2026-11-30: `.\gradlew.bat testDebugUnitTest --no-daemon` exited `0` from `android` using JDK 21 at
+  `C:\Program Files\Android\Android Studio\jbr`.
+- 2026-11-30: `.\gradlew.bat assembleDebug --no-daemon` exited `0` from `android`. The current APK
+  hash is recorded above.
+- 2026-11-30: `npx tsc --noEmit` and `npx wrangler deploy --dry-run` were not run because `node`,
+  `npm`, and `npx` are not installed and are not on `PATH` in this workstation session. Backend
+  verification remains explicitly blocked; Phase 6 is not marked finally complete.

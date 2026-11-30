@@ -3,6 +3,7 @@ package app.hypertrophy.feature.workout.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,16 +24,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +58,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hypertrophy.core.data.catalog.ExerciseCatalog
 import app.hypertrophy.core.data.local.ExerciseEntity
+import app.hypertrophy.core.data.local.ReminderSettingsEntity
 import app.hypertrophy.core.data.local.ScheduledWorkoutEntity
 import app.hypertrophy.core.data.local.WorkoutTemplateEntity
 import app.hypertrophy.core.data.plan.TempoTarget
@@ -64,6 +70,7 @@ import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
 import app.hypertrophy.feature.workout.R
 import app.hypertrophy.feature.workout.BuilderExercise
+import app.hypertrophy.feature.workout.CalendarViewMode
 import app.hypertrophy.feature.workout.ScheduleActionKind
 import app.hypertrophy.feature.workout.ScheduleConflict
 import app.hypertrophy.feature.workout.ScheduleNotice
@@ -83,6 +90,8 @@ fun WorkoutBuilderRoute(
     val builder by viewModel.builder.collectAsStateWithLifecycle()
     val templates by viewModel.templates.collectAsStateWithLifecycle()
     val schedule by viewModel.schedule.collectAsStateWithLifecycle()
+    val reminderSettings by viewModel.reminderSettings.collectAsStateWithLifecycle()
+    val calendarMode by viewModel.calendarMode.collectAsStateWithLifecycle()
     val suggestion by viewModel.banner.collectAsStateWithLifecycle()
     val selected by viewModel.selectedExercise.collectAsStateWithLifecycle()
     val modelFile by viewModel.modelFile.collectAsStateWithLifecycle()
@@ -107,10 +116,17 @@ fun WorkoutBuilderRoute(
         builder = builder,
         templates = templates,
         schedule = schedule,
+        reminderSettings = reminderSettings,
+        calendarMode = calendarMode,
         draftTitle = draftTitle,
         isEditingTemplate = editingTemplateId != null,
         suggestion = suggestion,
         notice = notice,
+        onCalendarModeChange = viewModel::setCalendarMode,
+        onReminderEnabledChange = viewModel::setReminderEnabled,
+        onReminderLeadMinutesChange = viewModel::setReminderLeadMinutes,
+        onReminderTimeChange = viewModel::setReminderTime,
+        onIncludeRestDaysChange = viewModel::setIncludeRestDays,
         onDismissNotice = viewModel::consumeScheduleNotice,
         onAcceptSuggestion = viewModel::acceptSuggestion,
         onDismissSuggestion = viewModel::dismissSuggestion,
@@ -184,10 +200,17 @@ fun WorkoutBuilderScreen(
     builder: List<BuilderExercise>,
     templates: List<WorkoutTemplateEntity>,
     schedule: List<ScheduledWorkoutEntity>,
+    reminderSettings: ReminderSettingsEntity?,
+    calendarMode: CalendarViewMode,
     draftTitle: String,
     isEditingTemplate: Boolean,
     suggestion: RescheduleSuggestion?,
     notice: ScheduleNotice?,
+    onCalendarModeChange: (CalendarViewMode) -> Unit,
+    onReminderEnabledChange: (Boolean) -> Unit,
+    onReminderLeadMinutesChange: (Int) -> Unit,
+    onReminderTimeChange: (Int, Int) -> Unit,
+    onIncludeRestDaysChange: (Boolean) -> Unit,
     onDismissNotice: () -> Unit,
     onAcceptSuggestion: () -> Unit,
     onDismissSuggestion: () -> Unit,
@@ -222,6 +245,7 @@ fun WorkoutBuilderScreen(
     var activeMuscle by remember { mutableStateOf<String?>(null) }
     var activeEquipment by remember { mutableStateOf<String?>(null) }
     var selectedDay by remember { mutableStateOf(LocalDate.now().toEpochDay()) }
+    var monthAnchor by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
     var pendingTarget by remember { mutableStateOf<Pair<ScheduleActionKind, String>?>(null) }
 
     LazyColumn(
@@ -251,10 +275,14 @@ fun WorkoutBuilderScreen(
         }
 
         item {
-            WeeklyStrip(
+            CalendarSection(
                 schedule = schedule,
                 selectedDay = selectedDay,
                 pendingTarget = pendingTarget,
+                mode = calendarMode,
+                monthAnchor = monthAnchor,
+                onModeChange = onCalendarModeChange,
+                onMonthChange = { monthAnchor = it },
                 onDayClick = { day ->
                     val pending = pendingTarget
                     if (pending != null) {
@@ -262,8 +290,19 @@ fun WorkoutBuilderScreen(
                         pendingTarget = null
                     } else {
                         selectedDay = day
+                        monthAnchor = LocalDate.ofEpochDay(day).withDayOfMonth(1)
                     }
                 },
+            )
+        }
+
+        item {
+            ReminderSettingsCard(
+                settings = reminderSettings,
+                onEnabledChange = onReminderEnabledChange,
+                onLeadMinutesChange = onReminderLeadMinutesChange,
+                onTimeChange = onReminderTimeChange,
+                onIncludeRestDaysChange = onIncludeRestDaysChange,
             )
         }
 
@@ -494,6 +533,329 @@ private fun RescheduleDayDialog(
             }
         },
     )
+}
+
+@Composable
+private fun CalendarSection(
+    schedule: List<ScheduledWorkoutEntity>,
+    selectedDay: Long,
+    pendingTarget: Pair<ScheduleActionKind, String>?,
+    mode: CalendarViewMode,
+    monthAnchor: LocalDate,
+    onModeChange: (CalendarViewMode) -> Unit,
+    onMonthChange: (LocalDate) -> Unit,
+    onDayClick: (Long) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.planner_calendar_mode),
+                style = MaterialTheme.typography.labelMedium,
+                color = LocalPhoenixColors.current.textSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                CalendarViewMode.entries.forEach { value ->
+                    FilterChip(
+                        selected = mode == value,
+                        onClick = { onModeChange(value) },
+                        label = { Text(calendarModeLabel(value)) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    )
+                }
+            }
+        }
+        when (mode) {
+            CalendarViewMode.WEEK -> WeeklyStrip(
+                schedule = schedule,
+                selectedDay = selectedDay,
+                pendingTarget = pendingTarget,
+                onDayClick = onDayClick,
+            )
+            CalendarViewMode.MONTH -> MonthGrid(
+                schedule = schedule,
+                selectedDay = selectedDay,
+                monthAnchor = monthAnchor,
+                onMonthChange = onMonthChange,
+                onDayClick = onDayClick,
+            )
+            CalendarViewMode.AGENDA -> AgendaList(
+                schedule = schedule,
+                selectedDay = selectedDay,
+                onDayClick = onDayClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun calendarModeLabel(mode: CalendarViewMode): String = when (mode) {
+    CalendarViewMode.WEEK -> stringResource(R.string.planner_calendar_week)
+    CalendarViewMode.MONTH -> stringResource(R.string.planner_calendar_month)
+    CalendarViewMode.AGENDA -> stringResource(R.string.planner_calendar_agenda)
+}
+
+@Composable
+private fun MonthGrid(
+    schedule: List<ScheduledWorkoutEntity>,
+    selectedDay: Long,
+    monthAnchor: LocalDate,
+    onMonthChange: (LocalDate) -> Unit,
+    onDayClick: (Long) -> Unit,
+) {
+    val colors = LocalPhoenixColors.current
+    val previousMonthDescription = stringResource(R.string.planner_previous_month)
+    val nextMonthDescription = stringResource(R.string.planner_next_month)
+    val first = monthAnchor.withDayOfMonth(1)
+    val gridStart = first.minusDays((first.dayOfWeek.value - 1).toLong())
+    val days = remember(first) { (0..41).map { gridStart.plusDays(it.toLong()) } }
+    val byDay = remember(schedule) { schedule.groupBy { it.scheduledDay } }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = { onMonthChange(first.minusMonths(1)) },
+                modifier = Modifier
+                    .size(48.dp)
+                    .semantics { contentDescription = previousMonthDescription },
+            ) {
+                Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = null)
+            }
+            Text(
+                text = first.toString().substring(0, 7),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.emberOrange,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = { onMonthChange(first.plusMonths(1)) },
+                modifier = Modifier
+                    .size(48.dp)
+                    .semantics { contentDescription = nextMonthDescription },
+            ) {
+                Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null)
+            }
+        }
+        days.chunked(7).forEach { week ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                week.forEach { day ->
+                    val entries = byDay[day.toEpochDay()].orEmpty()
+                    val description = stringResource(R.string.planner_select_day, day.toString())
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = when {
+                                day.toEpochDay() == selectedDay -> colors.elevated
+                                entries.any { it.isCompleted } -> colors.solarGold.copy(alpha = 0.18f)
+                                else -> colors.surface
+                            },
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clickable(onClick = { onDayClick(day.toEpochDay()) }, onClickLabel = description)
+                            .semantics { contentDescription = description },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                text = day.dayOfMonth.toString(),
+                                style = PhoenixMonoTextStyle.copy(fontSize = 13.sp, lineHeight = 15.sp),
+                                color = if (day.month == first.month) colors.textPrimary else colors.textSecondary,
+                            )
+                            if (entries.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(colors.emberOrange, RoundedCornerShape(50)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            text = stringResource(R.string.planner_month_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun AgendaList(
+    schedule: List<ScheduledWorkoutEntity>,
+    selectedDay: Long,
+    onDayClick: (Long) -> Unit,
+) {
+    val colors = LocalPhoenixColors.current
+    val entries = remember(schedule) { schedule.sortedBy { it.scheduledDay } }
+    if (entries.isEmpty()) {
+        Text(
+            text = stringResource(R.string.planner_agenda_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        entries.forEach { entry ->
+            val day = LocalDate.ofEpochDay(entry.scheduledDay)
+            val suffix = when {
+                entry.isRestDay -> stringResource(R.string.planner_agenda_rest)
+                entry.isCompleted -> stringResource(R.string.planner_agenda_done)
+                else -> ""
+            }
+            val title = if (suffix.isEmpty()) entry.title else "${entry.title} - $suffix"
+            val description = stringResource(R.string.planner_select_day, day.toString())
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (entry.scheduledDay == selectedDay) colors.elevated else colors.surface,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(onClick = { onDayClick(entry.scheduledDay) }, onClickLabel = description)
+                    .semantics { contentDescription = description },
+            ) {
+                Text(
+                    text = stringResource(R.string.planner_agenda_row, day.toString(), title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary,
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReminderSettingsCard(
+    settings: ReminderSettingsEntity?,
+    onEnabledChange: (Boolean) -> Unit,
+    onLeadMinutesChange: (Int) -> Unit,
+    onTimeChange: (Int, Int) -> Unit,
+    onIncludeRestDaysChange: (Boolean) -> Unit,
+) {
+    val colors = LocalPhoenixColors.current
+    val enabled = settings?.enabled ?: true
+    val leadMinutes = settings?.leadMinutes ?: 30
+    val hour = settings?.reminderHour ?: 8
+    val minute = settings?.reminderMinute ?: 0
+    val includeRestDays = settings?.includeRestDays ?: false
+
+    Card(colors = CardDefaults.cardColors(containerColor = colors.surface)) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.planner_reminder_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.emberOrange,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.planner_reminder_enable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = enabled, onCheckedChange = onEnabledChange)
+            }
+            ReminderStepper(
+                label = stringResource(R.string.planner_reminder_lead, leadMinutes),
+                decreaseDescription = stringResource(R.string.planner_reminder_lead_minus),
+                increaseDescription = stringResource(R.string.planner_reminder_lead_plus),
+                onDecrease = { onLeadMinutesChange(leadMinutes - 5) },
+                onIncrease = { onLeadMinutesChange(leadMinutes + 5) },
+            )
+            ReminderStepper(
+                label = stringResource(R.string.planner_reminder_time, hour, minute),
+                decreaseDescription = stringResource(R.string.planner_reminder_hour_minus),
+                increaseDescription = stringResource(R.string.planner_reminder_hour_plus),
+                onDecrease = { onTimeChange(hour - 1, minute) },
+                onIncrease = { onTimeChange(hour + 1, minute) },
+            )
+            ReminderStepper(
+                label = stringResource(R.string.planner_reminder_time, hour, minute),
+                decreaseDescription = stringResource(R.string.planner_reminder_minute_minus),
+                increaseDescription = stringResource(R.string.planner_reminder_minute_plus),
+                onDecrease = { onTimeChange(hour, minute - 5) },
+                onIncrease = { onTimeChange(hour, minute + 5) },
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.planner_reminder_rest_days),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = includeRestDays, onCheckedChange = onIncludeRestDaysChange)
+            }
+            Text(
+                text = stringResource(R.string.planner_reminder_summary),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReminderStepper(
+    label: String,
+    decreaseDescription: String,
+    increaseDescription: String,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+) {
+    val colors = LocalPhoenixColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = onDecrease,
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = decreaseDescription },
+        ) {
+            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(
+            onClick = onIncrease,
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = increaseDescription },
+        ) {
+            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null)
+        }
+    }
 }
 
 @Composable

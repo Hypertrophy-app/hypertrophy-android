@@ -98,7 +98,11 @@ data class ChallengeEntity(
 @Entity(
     tableName = "challenge_progress",
     primaryKeys = ["challenge_id", "user_id"],
-    indices = [Index(value = ["challenge_id"])],
+    indices = [
+        Index(value = ["challenge_id"]),
+        Index(value = ["squad_id", "created_at"]),
+        Index(value = ["user_id", "updated_at"]),
+    ],
 )
 data class ChallengeProgressEntity(
     @ColumnInfo(name = "challenge_id") val challengeId: String,
@@ -106,6 +110,8 @@ data class ChallengeProgressEntity(
     @ColumnInfo(name = "display_name") val displayName: String = "",
     @ColumnInfo(name = "progress_value") val progressValue: Double,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "squad_id") val squadId: String = "",
+    @ColumnInfo(name = "created_at") val createdAt: Long = 0L,
 )
 
 @Entity(tableName = "group_goals", indices = [Index(value = ["squad_id", "ends_at"])])
@@ -252,4 +258,46 @@ data class HostSessionEntity(
     @ColumnInfo(name = "rest_seconds") val restSeconds: Int,
     @ColumnInfo(name = "started_at") val startedAt: Long? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+/** Local-only reminder preferences. The UI observes this through Room. */
+@Entity(
+    tableName = "reminder_settings",
+    indices = [Index(value = ["user_id", "updated_at"])],
+)
+data class ReminderSettingsEntity(
+    @ColumnInfo(name = "user_id") @PrimaryKey val userId: String,
+    val enabled: Boolean = true,
+    @ColumnInfo(name = "lead_minutes") val leadMinutes: Int = 30,
+    @ColumnInfo(name = "reminder_hour") val reminderHour: Int = 8,
+    @ColumnInfo(name = "reminder_minute") val reminderMinute: Int = 0,
+    @ColumnInfo(name = "include_rest_days") val includeRestDays: Boolean = false,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+/** One locally aggregated day of Health Connect input. Health Connect is never authoritative. */
+@Entity(
+    tableName = "health_summaries",
+    primaryKeys = ["user_id", "day_epoch"],
+    indices = [
+        Index(value = ["user_id", "updated_at"]),
+        Index(value = ["day_epoch"]),
+    ],
+)
+data class HealthSummaryEntity(
+    @ColumnInfo(name = "user_id") val userId: String,
+    @ColumnInfo(name = "day_epoch") val dayEpoch: Long,
+    val steps: Long = 0L,
+    @ColumnInfo(name = "distance_meters") val distanceMeters: Double = 0.0,
+    @ColumnInfo(name = "active_calories") val activeCalories: Double = 0.0,
+    @ColumnInfo(name = "workout_minutes") val workoutMinutes: Int = 0,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+/** Durable pull cursor so a restore never replays or skips remote rows. */
+@Entity(tableName = "sync_state", primaryKeys = ["user_id"])
+data class SyncStateEntity(
+    @ColumnInfo(name = "user_id") val userId: String,
+    @ColumnInfo(name = "last_pull_at") val lastPullAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
 )

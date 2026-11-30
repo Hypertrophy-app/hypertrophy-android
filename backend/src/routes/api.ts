@@ -1,12 +1,14 @@
-import { and, desc, eq, gte, inArray, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lte, notInArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { createDb } from "../db/client";
 import {
   battles,
+  challengeProgress,
   challenges,
   groupGoals,
+  healthSummaries,
   squadActivities,
   squadMembers,
   squads,
@@ -103,6 +105,24 @@ const privacySchema = z.object({
   updatedAt: z.number().int().positive().optional(),
 });
 
+const challengeProgressSchema = z.object({
+  challengeId: z.string().min(1).max(120),
+  squadId: z.string().min(1).max(80),
+  displayName: z.string().trim().max(120).optional().default(""),
+  progressValue: z.number().min(0).max(1_000_000_000),
+  updatedAt: z.number().int().positive(),
+  createdAt: z.number().int().positive().optional(),
+});
+
+const healthSummarySchema = z.object({
+  dayEpoch: z.number().int().nonnegative(),
+  steps: z.number().int().nonnegative().max(1_000_000),
+  distanceMeters: z.number().min(0).max(1_000_000),
+  activeCalories: z.number().min(0).max(100_000),
+  workoutMinutes: z.number().int().nonnegative().max(1_440),
+  updatedAt: z.number().int().positive(),
+});
+
 const workoutInvitationSchema = z
   .object({
     id: z.string().uuid(),
@@ -178,6 +198,8 @@ apiRoutes.post("/sync", async (c) => {
   const parsedPrivacy = new Map<string, z.infer<typeof privacySchema>>();
   const parsedInvitations = new Map<string, z.infer<typeof workoutInvitationSchema>>();
   const parsedResponses = new Map<string, z.infer<typeof invitationResponseSchema>>();
+  const parsedProgress = new Map<string, z.infer<typeof challengeProgressSchema>>();
+  const parsedHealth = new Map<string, z.infer<typeof healthSummarySchema>>();
   for (const entry of entries) {
     if (entry.entityType === "workout_session") {
       const parsed = sessionPayloadSchema.safeParse(entry.payload);
@@ -228,6 +250,20 @@ apiRoutes.post("/sync", async (c) => {
         continue;
       }
       parsedResponses.set(entry.id, parsed.data);
+    } else if (entry.entityType === "challenge_progress") {
+      const parsed = challengeProgressSchema.safeParse(entry.payload);
+      if (!parsed.success) {
+        failed.push({ id: entry.id, error: "invalid_challenge_progress_payload" });
+        continue;
+      }
+      parsedProgress.set(entry.id, parsed.data);
+    } else if (entry.entityType === "health_summary") {
+      const parsed = healthSummarySchema.safeParse(entry.payload);
+      if (!parsed.success) {
+        failed.push({ id: entry.id, error: "invalid_health_summary_payload" });
+        continue;
+      }
+      parsedHealth.set(entry.id, parsed.data);
     }
   }
 
@@ -241,6 +277,7 @@ apiRoutes.post("/sync", async (c) => {
         ...[...parsedGoals.values()].map((goal) => goal.squadId),
         ...[...parsedBattles.values()].map((battle) => battle.squadId),
         ...[...parsedInvitations.values()].map((invitation) => invitation.squadId),
+        ...[...parsedProgress.values()].map((progress) => progress.squadId),
       ].filter((squadId): squadId is string => typeof squadId === "string" && squadId.length > 0),
     ),
   ];
@@ -311,6 +348,35 @@ apiRoutes.post("/sync", async (c) => {
       .from(workoutInvitations)
       .where(inArray(workoutInvitations.id, invitationIds));
     for (const row of rows) existingInvitations.set(row.id, row);
+  }
+
+  // Two-way snapshots are newer-wins on both sides. Reading the durable
+  // timestamp once per batch keeps retries from overwriting fresher rows.
+  const existingProgress = new Map<string, number>();
+  const progressChallengeIds = [
+    ...new Set([...parsedProgress.values()].map((progress) => progress.challengeId)),
+  ];
+  if (progressChallengeIds.length > 0) {
+    const rows = await db
+      .select({ challengeId: challengeProgress.challengeId, updatedAt: challengeProgress.updatedAt })
+      .from(challengeProgress)
+      .where(
+        and(
+          eq(challengeProgress.userId, userId),
+          inArray(challengeProgress.challengeId, progressChallengeIds),
+        ),
+      );
+    for (const row of rows) existingProgress.set(row.challengeId, row.updatedAt);
+  }
+
+  const existingHealth = new Map<number, number>();
+  const healthDays = [...new Set([...parsedHealth.values()].map((summary) => summary.dayEpoch))];
+  if (healthDays.length > 0) {
+    const rows = await db
+      .select({ dayEpoch: healthSummaries.dayEpoch, updatedAt: healthSummaries.updatedAt })
+      .from(healthSummaries)
+      .where(and(eq(healthSummaries.userId, userId), inArray(healthSummaries.dayEpoch, healthDays)));
+    for (const row of rows) existingHealth.set(row.dayEpoch, row.updatedAt);
   }
 
   const pendingCards: { squadId: string; userId: string; body: string }[] = [];
@@ -658,6 +724,71 @@ apiRoutes.post("/sync", async (c) => {
           }),
         );
       }
+    } else if (entry.entityType === "challenge_progress") {
+      const progress = parsedProgress.get(entry.id);
+      if (!progress) continue;
+      const current = existingProgress.get(progress.challengeId);
+      if (current !== undefined && current >= progress.updatedAt) {
+        synced.push(entry.id);
+        continue;
+      }
+      if (!isMember(progress.squadId, userId)) {
+        failed.push({ id: entry.id, error: "not_a_squad_member" });
+        continue;
+      }
+      statements.push(
+        db
+          .insert(challengeProgress)
+          .values({
+            challengeId: progress.challengeId,
+            userId,
+            squadId: progress.squadId,
+            displayName: progress.displayName,
+            progressValue: progress.progressValue,
+            updatedAt: progress.updatedAt,
+            createdAt: progress.createdAt ?? progress.updatedAt,
+          })
+          .onConflictDoUpdate({
+            target: [challengeProgress.challengeId, challengeProgress.userId],
+            set: {
+              squadId: progress.squadId,
+              displayName: progress.displayName,
+              progressValue: progress.progressValue,
+              updatedAt: progress.updatedAt,
+            },
+          }),
+      );
+    } else if (entry.entityType === "health_summary") {
+      const summary = parsedHealth.get(entry.id);
+      if (!summary) continue;
+      const current = existingHealth.get(summary.dayEpoch);
+      if (current !== undefined && current >= summary.updatedAt) {
+        synced.push(entry.id);
+        continue;
+      }
+      statements.push(
+        db
+          .insert(healthSummaries)
+          .values({
+            userId,
+            dayEpoch: summary.dayEpoch,
+            steps: summary.steps,
+            distanceMeters: summary.distanceMeters,
+            activeCalories: summary.activeCalories,
+            workoutMinutes: summary.workoutMinutes,
+            updatedAt: summary.updatedAt,
+          })
+          .onConflictDoUpdate({
+            target: [healthSummaries.userId, healthSummaries.dayEpoch],
+            set: {
+              steps: summary.steps,
+              distanceMeters: summary.distanceMeters,
+              activeCalories: summary.activeCalories,
+              workoutMinutes: summary.workoutMinutes,
+              updatedAt: summary.updatedAt,
+            },
+          }),
+      );
     }
 
     synced.push(entry.id);
@@ -729,6 +860,79 @@ apiRoutes.post("/sync", async (c) => {
   }
 
   return c.json({ synced, failed, milestones, syncedAt: now });
+});
+
+/**
+ * Pulls only rows owned by the authenticated user. The client merges this
+ * snapshot into Room with a durable cursor, so the UI never reads the network.
+ */
+apiRoutes.get("/sync/pull", async (c) => {
+  const rawSince = Number(c.req.query("since") ?? "0");
+  if (!Number.isFinite(rawSince) || rawSince < 0) {
+    return c.json({ error: "invalid_cursor" }, 400);
+  }
+  const since = Math.floor(rawSince);
+  const db = createDb(c.env.DB);
+  const userId = c.get("userId");
+  const pulledAt = Date.now();
+  const limit = 200;
+
+  const [sessionRows, progressRows, healthRows] = await Promise.all([
+    db
+      .select()
+      .from(workoutSessions)
+      .where(and(eq(workoutSessions.userId, userId), gt(workoutSessions.createdAt, since)))
+      .orderBy(asc(workoutSessions.createdAt))
+      .limit(limit),
+    db
+      .select()
+      .from(challengeProgress)
+      .where(and(eq(challengeProgress.userId, userId), gt(challengeProgress.updatedAt, since)))
+      .orderBy(asc(challengeProgress.updatedAt))
+      .limit(limit),
+    db
+      .select()
+      .from(healthSummaries)
+      .where(and(eq(healthSummaries.userId, userId), gt(healthSummaries.updatedAt, since)))
+      .orderBy(asc(healthSummaries.updatedAt))
+      .limit(limit),
+  ]);
+
+  return c.json({
+    since,
+    pulledAt,
+    sessions: sessionRows.map((row) => ({
+      id: row.id,
+      squadId: row.squadId,
+      title: row.title,
+      startedAt: row.startedAt,
+      endedAt: row.endedAt,
+      durationSeconds: row.durationSeconds,
+      totalVolumeKg: row.totalVolumeKg,
+      avgFormScore: row.avgFormScore,
+      aiRecapText: row.aiRecapText,
+      setsJson: row.setsJson,
+      createdAt: row.createdAt,
+    })),
+    challengeProgress: progressRows.map((row) => ({
+      challengeId: row.challengeId,
+      userId: row.userId,
+      squadId: row.squadId,
+      displayName: row.displayName,
+      progressValue: row.progressValue,
+      updatedAt: row.updatedAt,
+      createdAt: row.createdAt,
+    })),
+    healthSummaries: healthRows.map((row) => ({
+      userId: row.userId,
+      dayEpoch: row.dayEpoch,
+      steps: row.steps,
+      distanceMeters: row.distanceMeters,
+      activeCalories: row.activeCalories,
+      workoutMinutes: row.workoutMinutes,
+      updatedAt: row.updatedAt,
+    })),
+  });
 });
 
 /**

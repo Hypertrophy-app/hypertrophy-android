@@ -122,6 +122,8 @@ fun SquadRoute(
         onSendChat = viewModel::sendChat,
         onToggleStealth = viewModel::setStealthMode,
         onCreateHostSession = viewModel::createHostSession,
+        onMoveHostExercise = viewModel::moveHostExercise,
+        onSetHostExerciseRest = viewModel::setHostExerciseRest,
         onStartHostSession = viewModel::startHostSession,
         onMarkFeedRead = viewModel::markFeedRead,
         onInviteMember = viewModel::inviteMember,
@@ -144,6 +146,8 @@ fun SquadScreen(
     onSendChat: (String) -> Unit,
     onToggleStealth: (Boolean) -> Unit,
     onCreateHostSession: (Int) -> Unit,
+    onMoveHostExercise: (Int, Int) -> Unit,
+    onSetHostExerciseRest: (Int, Int) -> Unit,
     onStartHostSession: () -> Unit,
     onMarkFeedRead: () -> Unit,
     onInviteMember: (String, String) -> Unit,
@@ -295,6 +299,8 @@ fun SquadScreen(
                 onCreateLobby = {
                     onCreateHostSession(restDraft.toIntOrNull() ?: 90)
                 },
+                onMoveExercise = onMoveHostExercise,
+                onSetBreak = onSetHostExerciseRest,
                 onStartSession = onStartHostSession,
                 onOpenSession = { onOpenHostWorkout(selectedSquad.id) },
                 timeFormat = timeFormat,
@@ -578,6 +584,8 @@ private fun HostLobbyCard(
     restDraft: String,
     onRestDraftChange: (String) -> Unit,
     onCreateLobby: () -> Unit,
+    onMoveExercise: (Int, Int) -> Unit,
+    onSetBreak: (Int, Int) -> Unit,
     onStartSession: () -> Unit,
     onOpenSession: () -> Unit,
     timeFormat: SimpleDateFormat,
@@ -609,6 +617,8 @@ private fun HostLobbyCard(
             return@SquadCard
         }
 
+        val startedAt = session.startedAtMillis
+        val editable = session.isHost && startedAt == null
         Text(
             text = if (session.isHost) {
                 stringResource(R.string.squad_host_you_are_host)
@@ -621,6 +631,18 @@ private fun HostLobbyCard(
             style = MaterialTheme.typography.titleSmall,
             color = if (session.isHost) colors.solarGold else colors.textSecondary,
         )
+        if (editable) {
+            Text(
+                text = stringResource(R.string.squad_host_editor_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = stringResource(R.string.squad_host_editor_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+        }
         Text(
             text = stringResource(R.string.squad_host_queue_title),
             style = MaterialTheme.typography.labelMedium,
@@ -633,29 +655,128 @@ private fun HostLobbyCard(
                 color = colors.textSecondary,
             )
         }
-        session.queue.forEach { exercise ->
+        session.queue.forEachIndexed { index, exercise ->
+            val label = exerciseLabel(exercise.exerciseId)
+            val upDescription = stringResource(R.string.squad_host_move_up_description, label)
+            val downDescription = stringResource(R.string.squad_host_move_down_description, label)
+            val lessBreakDescription = stringResource(
+                R.string.squad_host_break_less_description,
+                label,
+            )
+            val moreBreakDescription = stringResource(
+                R.string.squad_host_break_more_description,
+                label,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = exerciseLabel(exercise.exerciseId),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(
-                        R.string.squad_host_queue_row,
-                        exercise.sets,
-                        exercise.reps,
-                        exercise.restSeconds,
-                    ),
-                    style = PhoenixMonoTextStyle.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                    color = colors.textSecondary,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.squad_host_queue_row,
+                            exercise.sets,
+                            exercise.reps,
+                            exercise.restSeconds,
+                        ),
+                        style = PhoenixMonoTextStyle.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                        color = colors.textSecondary,
+                    )
+                }
+                if (editable) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            TextButton(
+                                onClick = { onMoveExercise(index, index - 1) },
+                                enabled = index > 0,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .semantics { contentDescription = upDescription },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.squad_host_move_up),
+                                    color = colors.solarGold,
+                                )
+                            }
+                            TextButton(
+                                onClick = { onMoveExercise(index, index + 1) },
+                                enabled = index < session.queue.lastIndex,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .semantics { contentDescription = downDescription },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.squad_host_move_down),
+                                    color = colors.solarGold,
+                                )
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    onSetBreak(
+                                        index,
+                                        exercise.restSeconds - HOST_REST_STEP_SECONDS,
+                                    )
+                                },
+                                enabled = exercise.restSeconds > SquadViewModel.MIN_REST_SECONDS,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .semantics { contentDescription = lessBreakDescription },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.squad_host_break_less),
+                                    color = colors.emberOrange,
+                                )
+                            }
+                            Text(
+                                text = stringResource(
+                                    R.string.squad_host_break_value,
+                                    exercise.restSeconds,
+                                ),
+                                style = PhoenixMonoTextStyle.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                                color = colors.textSecondary,
+                            )
+                            TextButton(
+                                onClick = {
+                                    onSetBreak(
+                                        index,
+                                        exercise.restSeconds + HOST_REST_STEP_SECONDS,
+                                    )
+                                },
+                                enabled = exercise.restSeconds < SquadViewModel.MAX_REST_SECONDS,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .semantics { contentDescription = moreBreakDescription },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.squad_host_break_more),
+                                    color = colors.emberOrange,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = stringResource(
+                            R.string.squad_host_break_value,
+                            exercise.restSeconds,
+                        ),
+                        style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                        color = colors.textSecondary,
+                    )
+                }
             }
         }
         Text(
@@ -663,7 +784,6 @@ private fun HostLobbyCard(
             style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 16.sp),
             color = colors.textSecondary,
         )
-        val startedAt = session.startedAtMillis
         when {
             startedAt != null -> {
                 Text(
@@ -1067,6 +1187,8 @@ private fun invitationStatusLabel(invitation: SquadInvitationUi): String {
         },
     )
 }
+
+private const val HOST_REST_STEP_SECONDS = 15
 
 private fun hasNotificationPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

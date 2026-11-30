@@ -26,8 +26,11 @@ import androidx.room.RoomDatabase
         SquadActivityEntity::class,
         WorkoutInvitationEntity::class,
         HostSessionEntity::class,
+        ReminderSettingsEntity::class,
+        HealthSummaryEntity::class,
+        SyncStateEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class HypertrophyDatabase : RoomDatabase() {

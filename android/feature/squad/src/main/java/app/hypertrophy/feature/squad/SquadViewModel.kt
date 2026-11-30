@@ -312,23 +312,74 @@ class SquadViewModel @Inject constructor(
      * when available; otherwise the free full-body preset is used.
      */
     fun createHostSession(restSeconds: Int) {
-        if (_state.value.selectedSquadId == null) return
-        val activeSocket = socket ?: return
+        val squadId = _state.value.selectedSquadId ?: return
         val rest = restSeconds.coerceIn(MIN_REST_SECONDS, MAX_REST_SECONDS)
-        val queue = hostQueue(rest)
-        _state.update {
-            it.copy(
-                hostSession = HostSessionUi(
+        commitHostPreset(squadId, hostQueue(rest), rest)
+    }
+
+    fun moveHostExercise(fromIndex: Int, toIndex: Int) {
+        val squadId = _state.value.selectedSquadId ?: return
+        val session = editableHostSession() ?: return
+        if (fromIndex !in session.queue.indices || toIndex !in session.queue.indices) return
+        if (fromIndex == toIndex) return
+        val queue = session.queue.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+        commitHostPreset(squadId, queue, session.restSeconds)
+    }
+
+    fun setHostExerciseRest(index: Int, restSeconds: Int) {
+        val squadId = _state.value.selectedSquadId ?: return
+        val session = editableHostSession() ?: return
+        if (index !in session.queue.indices) return
+        val rest = restSeconds.coerceIn(MIN_REST_SECONDS, MAX_REST_SECONDS)
+        if (session.queue[index].restSeconds == rest) return
+        val queue = session.queue.toMutableList()
+        queue[index] = queue[index].copy(restSeconds = rest)
+        commitHostPreset(squadId, queue, session.restSeconds)
+    }
+
+    private fun editableHostSession(): HostSessionUi? =
+        _state.value.hostSession?.takeIf { it.isHost && !it.started }
+
+    /**
+     * Room is the source of truth for the preset. The same queue is resent as a
+     * HOST_SESSION_CREATE frame so every connected teammate receives the edit.
+     */
+    private fun commitHostPreset(
+        squadId: String,
+        queue: List<HostExercise>,
+        restSeconds: Int,
+    ) {
+        val createdAt = System.currentTimeMillis()
+        viewModelScope.launch {
+            socialDao.upsertHostSession(
+                HostSessionEntity(
+                    squadId = squadId,
                     hostUserId = userId,
-                    queue = queue,
-                    restSeconds = rest,
-                    createdAtMillis = System.currentTimeMillis(),
-                    isHost = true,
+                    queueJson = hostQueueJson.encodeToString(queue),
+                    restSeconds = restSeconds,
+                    startedAt = null,
+                    createdAt = createdAt,
                 ),
-                error = null,
             )
+            socket?.createHostSession(queue, restSeconds)
+            _state.update { current ->
+                current.copy(
+                    hostSession = current.hostSession?.copy(
+                        queue = queue,
+                        restSeconds = restSeconds,
+                        createdAtMillis = createdAt,
+                        startedAtMillis = null,
+                    ) ?: HostSessionUi(
+                        hostUserId = userId,
+                        queue = queue,
+                        restSeconds = restSeconds,
+                        createdAtMillis = createdAt,
+                        isHost = true,
+                    ),
+                    error = null,
+                )
+            }
         }
-        activeSocket.createHostSession(queue, rest)
     }
 
     fun startHostSession() {

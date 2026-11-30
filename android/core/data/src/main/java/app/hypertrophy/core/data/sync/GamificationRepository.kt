@@ -130,6 +130,8 @@ class GamificationRepository @Inject constructor(
                         displayName = row.displayName,
                         progressValue = row.progressValue,
                         updatedAt = updatedAt,
+                        squadId = challenge.squadId,
+                        createdAt = challenge.createdAt,
                     )
                 }
             },

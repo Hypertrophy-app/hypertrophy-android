@@ -217,4 +217,23 @@ interface TrainingDao {
 
     @Query("SELECT * FROM exercises WHERE id IN (:ids)")
     suspend fun findExercisesByIds(ids: List<String>): List<ExerciseEntity>
+
+    @Query("SELECT * FROM reminder_settings WHERE user_id = :userId LIMIT 1")
+    fun observeReminderSettings(userId: String): Flow<ReminderSettingsEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReminderSettings(settings: ReminderSettingsEntity)
+
+    @Query(
+        "SELECT * FROM health_summaries WHERE user_id = :userId " +
+            "AND day_epoch BETWEEN :fromEpochDay AND :toEpochDay ORDER BY day_epoch DESC",
+    )
+    fun observeHealthSummaries(
+        userId: String,
+        fromEpochDay: Long,
+        toEpochDay: Long,
+    ): Flow<List<HealthSummaryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHealthSummaries(summaries: List<HealthSummaryEntity>)
 }

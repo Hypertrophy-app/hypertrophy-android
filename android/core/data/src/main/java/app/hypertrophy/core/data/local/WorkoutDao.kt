@@ -139,4 +139,35 @@ interface WorkoutDao {
 
     @Query("UPDATE sync_outbox SET attempts = attempts + 1 WHERE id = :id")
     suspend fun markAttempt(id: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertChallengeProgress(rows: List<ChallengeProgressEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHealthSummaries(rows: List<HealthSummaryEntity>)
+
+    @Query("SELECT * FROM sync_state WHERE user_id = :userId LIMIT 1")
+    suspend fun findSyncState(userId: String): SyncStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSyncState(state: SyncStateEntity)
+
+    @Query(
+        "SELECT * FROM workout_sessions WHERE user_id = :userId AND created_at >= :sinceMillis " +
+            "ORDER BY created_at ASC",
+    )
+    suspend fun sessionsSince(userId: String, sinceMillis: Long): List<WorkoutSessionEntity>
+
+    /** One-shot rows used by the pull merge; the UI keeps observing flows. */
+    @Query("SELECT * FROM workout_sessions WHERE user_id = :userId ORDER BY created_at ASC")
+    suspend fun sessionsForUser(userId: String): List<WorkoutSessionEntity>
+
+    @Query("SELECT * FROM challenge_progress WHERE user_id = :userId")
+    suspend fun challengeProgressForUser(userId: String): List<ChallengeProgressEntity>
+
+    @Query("SELECT * FROM health_summaries WHERE user_id = :userId")
+    suspend fun healthSummariesForUser(userId: String): List<HealthSummaryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSessions(rows: List<WorkoutSessionEntity>)
 }

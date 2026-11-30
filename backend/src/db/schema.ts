@@ -2,6 +2,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
@@ -296,6 +297,47 @@ export const userBadges = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.userId, table.badgeCode] }),
     index("user_badges_unlocked_idx").on(table.unlockedAt),
+  ],
+);
+
+export const challengeProgress = sqliteTable(
+  "challenge_progress",
+  {
+    challengeId: text("challenge_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    squadId: text("squad_id").notNull(),
+    displayName: text("display_name").notNull().default(""),
+    progressValue: real("progress_value").notNull().default(0),
+    updatedAt: integer("updated_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.challengeId, table.userId] }),
+    index("challenge_progress_squad_created_idx").on(table.squadId, table.createdAt),
+    index("challenge_progress_challenge_idx").on(table.challengeId),
+    index("challenge_progress_user_updated_idx").on(table.userId, table.updatedAt),
+  ],
+);
+
+export const healthSummaries = sqliteTable(
+  "health_summaries",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    dayEpoch: integer("day_epoch").notNull(),
+    steps: integer("steps").notNull().default(0),
+    distanceMeters: real("distance_meters").notNull().default(0),
+    activeCalories: real("active_calories").notNull().default(0),
+    workoutMinutes: integer("workout_minutes").notNull().default(0),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.dayEpoch] }),
+    index("health_summaries_user_updated_idx").on(table.userId, table.updatedAt),
+    index("health_summaries_day_epoch_idx").on(table.dayEpoch),
   ],
 );
 

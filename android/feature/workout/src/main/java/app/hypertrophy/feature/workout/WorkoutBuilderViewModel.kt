@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.hypertrophy.core.data.assets.ExerciseModelCache
 import app.hypertrophy.core.data.catalog.ExerciseCatalog
 import app.hypertrophy.core.data.local.ExerciseEntity
+import app.hypertrophy.core.data.local.ReminderSettingsEntity
 import app.hypertrophy.core.data.local.ScheduledWorkoutEntity
 import app.hypertrophy.core.data.local.TrainingDao
 import app.hypertrophy.core.data.local.WorkoutDao
@@ -13,6 +14,7 @@ import app.hypertrophy.core.data.network.AuthSessionStore
 import app.hypertrophy.core.data.plan.PlannedExercise
 import app.hypertrophy.core.data.plan.TempoTarget
 import app.hypertrophy.core.data.plan.WorkoutPlanCodec
+import app.hypertrophy.core.data.reminder.ReminderScheduler
 import app.hypertrophy.core.data.sync.PlannerOutboxBuilder
 import app.hypertrophy.core.data.sync.SyncScheduler
 import app.hypertrophy.feature.workout.engine.EquipmentSubstitutionEngine
@@ -85,6 +87,12 @@ enum class ScheduleNotice {
     NOT_FOUND,
 }
 
+enum class CalendarViewMode {
+    WEEK,
+    MONTH,
+    AGENDA,
+}
+
 private data class PendingSchedule(
     val kind: ScheduleActionKind,
     val dayEpoch: Long,
@@ -102,6 +110,7 @@ class WorkoutBuilderViewModel @Inject constructor(
     private val workoutDao: WorkoutDao,
     private val modelCache: ExerciseModelCache,
     private val syncScheduler: SyncScheduler,
+    private val reminderScheduler: ReminderScheduler,
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
 
@@ -122,6 +131,13 @@ class WorkoutBuilderViewModel @Inject constructor(
     val schedule: StateFlow<List<ScheduledWorkoutEntity>> = trainingDao
         .observeSchedule(userId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val reminderSettings: StateFlow<ReminderSettingsEntity?> = trainingDao
+        .observeReminderSettings(userId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _calendarMode = MutableStateFlow(CalendarViewMode.WEEK)
+    val calendarMode: StateFlow<CalendarViewMode> = _calendarMode
 
     private val _builder = MutableStateFlow<List<BuilderExercise>>(emptyList())
     val builder: StateFlow<List<BuilderExercise>> = _builder
@@ -174,6 +190,37 @@ class WorkoutBuilderViewModel @Inject constructor(
     fun setQuery(value: String) { query.value = value }
     fun setMuscle(value: String?) { muscle.value = value }
     fun setEquipment(value: String?) { equipment.value = value }
+    fun setCalendarMode(value: CalendarViewMode) { _calendarMode.value = value }
+
+    fun setReminderEnabled(enabled: Boolean) {
+        updateReminderSettings { it.copy(enabled = enabled) }
+    }
+
+    fun setReminderLeadMinutes(minutes: Int) {
+        updateReminderSettings { it.copy(leadMinutes = minutes.coerceIn(0, 24 * 60)) }
+    }
+
+    fun setReminderTime(hour: Int, minute: Int) {
+        updateReminderSettings {
+            it.copy(
+                reminderHour = hour.coerceIn(0, 23),
+                reminderMinute = minute.coerceIn(0, 59),
+            )
+        }
+    }
+
+    fun setIncludeRestDays(enabled: Boolean) {
+        updateReminderSettings { it.copy(includeRestDays = enabled) }
+    }
+
+    private fun updateReminderSettings(transform: (ReminderSettingsEntity) -> ReminderSettingsEntity) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val current = reminderSettings.value ?: defaultReminderSettings(now)
+            trainingDao.upsertReminderSettings(transform(current).copy(updatedAt = now))
+            reminderScheduler.reconcileNow(userId)
+        }
+    }
 
     fun addExercise(exercise: ExerciseEntity) {
         if (_builder.value.none { it.exercise.id == exercise.id }) {
@@ -323,6 +370,7 @@ class WorkoutBuilderViewModel @Inject constructor(
                 outbox = PlannerOutboxBuilder.templateDelete(templateId, userId),
             )
             syncScheduler.syncNow()
+            reminderScheduler.reconcileNow(userId)
             if (_editingTemplateId.value == templateId) {
                 _editingTemplateId.value = null
             }
@@ -428,6 +476,7 @@ class WorkoutBuilderViewModel @Inject constructor(
                 outbox = PlannerOutboxBuilder.scheduleDelete(id, userId),
             )
             syncScheduler.syncNow()
+            reminderScheduler.reconcileNow(userId)
             _scheduleNotice.value = ScheduleNotice.SCHEDULED
             detectOverdue()
         }
@@ -455,6 +504,7 @@ class WorkoutBuilderViewModel @Inject constructor(
                 outbox = PlannerOutboxBuilder.schedule(entity, "create"),
             )
             syncScheduler.syncNow()
+            reminderScheduler.reconcileNow(userId)
             _startWorkoutId.value = entity.id
         }
     }
@@ -478,6 +528,7 @@ class WorkoutBuilderViewModel @Inject constructor(
                 outbox = PlannerOutboxBuilder.schedule(entity, "create"),
             )
             syncScheduler.syncNow()
+            reminderScheduler.reconcileNow(userId)
             _startWorkoutId.value = entity.id
         }
     }
@@ -649,6 +700,7 @@ class WorkoutBuilderViewModel @Inject constructor(
         _scheduleConflict.value = null
         _scheduleNotice.value = ScheduleNotice.SCHEDULED
         syncScheduler.syncNow()
+        reminderScheduler.reconcileNow(userId)
         detectOverdue()
     }
 
@@ -744,6 +796,7 @@ class WorkoutBuilderViewModel @Inject constructor(
             }
         }
         syncScheduler.syncNow()
+        reminderScheduler.reconcileNow(userId)
     }
 
     private fun mergePlanJson(
@@ -763,6 +816,16 @@ class WorkoutBuilderViewModel @Inject constructor(
 
     private fun titleOrDefault(): String =
         _draftTitle.value.trim().ifBlank { DEFAULT_TITLE }
+
+    private fun defaultReminderSettings(now: Long): ReminderSettingsEntity = ReminderSettingsEntity(
+        userId = userId,
+        enabled = true,
+        leadMinutes = 30,
+        reminderHour = 8,
+        reminderMinute = 0,
+        includeRestDays = false,
+        updatedAt = now,
+    )
 
     private fun ExerciseEntity.toOption(): ExerciseOption = ExerciseOption(
         id = id,

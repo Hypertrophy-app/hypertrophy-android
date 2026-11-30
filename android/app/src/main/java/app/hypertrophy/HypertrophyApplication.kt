@@ -6,6 +6,7 @@ import androidx.work.Configuration
 import app.hypertrophy.auth.LocalIdentityStore
 import app.hypertrophy.auth.SessionStore
 import app.hypertrophy.core.data.network.AuthSessionStore
+import app.hypertrophy.core.data.reminder.ReminderScheduler
 import app.hypertrophy.core.data.sync.SyncScheduler
 import com.clerk.api.Clerk
 import dagger.hilt.android.HiltAndroidApp
@@ -18,6 +19,9 @@ class HypertrophyApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var syncScheduler: SyncScheduler
+
+    @Inject
+    lateinit var reminderScheduler: ReminderScheduler
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -35,5 +39,6 @@ class HypertrophyApplication : Application(), Configuration.Provider {
             SessionStore.start()
         }
         syncScheduler.ensureScheduled()
+        reminderScheduler.scheduleReconcile()
     }
 }

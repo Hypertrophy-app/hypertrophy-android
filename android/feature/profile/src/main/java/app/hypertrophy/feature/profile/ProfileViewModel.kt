@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.hypertrophy.core.data.catalog.ExerciseCatalog
 import app.hypertrophy.core.data.local.ExerciseEntity
+import app.hypertrophy.core.data.local.HealthSummaryEntity
 import app.hypertrophy.core.data.local.PersonalRecordWithExercise
 import app.hypertrophy.core.data.local.TrainingDao
 import app.hypertrophy.core.data.local.UserBadgeEntity
@@ -11,6 +12,8 @@ import app.hypertrophy.core.data.local.UserDao
 import app.hypertrophy.core.data.local.WorkoutDao
 import app.hypertrophy.core.data.local.WorkoutSessionEntity
 import app.hypertrophy.core.data.network.AuthSessionStore
+import app.hypertrophy.core.data.sync.HealthOutboxBuilder
+import app.hypertrophy.core.data.sync.SyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
@@ -38,6 +41,7 @@ data class ProfileUiState(
     val healthConnectGranted: Boolean = false,
     val healthBusy: Boolean = false,
     val healthMessage: String? = null,
+    val healthSummaries: List<HealthSummaryEntity> = emptyList(),
 )
 
 private data class ProfileCore(
@@ -53,6 +57,7 @@ class ProfileViewModel @Inject constructor(
     private val workoutDao: WorkoutDao,
     private val trainingDao: TrainingDao,
     private val userDao: UserDao,
+    private val syncScheduler: SyncScheduler,
     val healthConnect: HealthConnectManager,
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
@@ -64,6 +69,8 @@ class ProfileViewModel @Inject constructor(
     private val exerciseMap = trainingDao
         .searchExercises(query = null, muscle = null, equipment = null)
         .map { exercises -> exercises.associateBy(ExerciseEntity::id) }
+
+    private val healthSummaries = trainingDao.observeHealthSummaries(userId, 0L, Long.MAX_VALUE)
 
     private val core = combine(
         userDao.observeUser(userId),
@@ -84,10 +91,11 @@ class ProfileViewModel @Inject constructor(
         core,
         trainingDao.observeBadges(userId),
         selectedExerciseId,
+        healthSummaries,
         combine(healthGranted, healthBusy, healthMessage) { granted, busy, message ->
             Triple(granted, busy, message)
         },
-    ) { core, persistedBadges, selected, health ->
+    ) { core, persistedBadges, selected, summaries, health ->
         val today = LocalDate.now().toEpochDay()
         val totals = ProfileInsights.totals(core.sessions, today)
         val options = ProfileInsights.exerciseOptions(core.sessions, core.exerciseById)
@@ -112,6 +120,7 @@ class ProfileViewModel @Inject constructor(
             healthConnectGranted = health.first,
             healthBusy = health.second,
             healthMessage = health.third,
+            healthSummaries = summaries.take(7).sortedBy { it.dayEpoch },
         )
     }.stateIn(
         viewModelScope,
@@ -146,7 +155,8 @@ class ProfileViewModel @Inject constructor(
                 }
         }
         viewModelScope.launch {
-            healthGranted.value = healthConnect.hasWritePermissions()
+            healthGranted.value = healthConnect.hasWritePermissions() &&
+                healthConnect.hasReadPermissions()
         }
     }
 
@@ -156,9 +166,44 @@ class ProfileViewModel @Inject constructor(
 
     fun onHealthPermissionResult(granted: Boolean) {
         viewModelScope.launch {
-            healthGranted.value = granted && healthConnect.hasWritePermissions()
+            healthGranted.value = granted && healthConnect.hasWritePermissions() &&
+                healthConnect.hasReadPermissions()
             if (!healthGranted.value) {
-                healthMessage.value = "Health Connect write permission is required"
+                healthMessage.value = "Health Connect read and write permission is required"
+            }
+        }
+    }
+
+    fun refreshHealthSummaries() {
+        if (healthBusy.value) return
+        viewModelScope.launch {
+            healthBusy.value = true
+            healthMessage.value = null
+            try {
+                if (!healthConnect.isAvailable) {
+                    healthMessage.value = "Health Connect is not available on this device"
+                    return@launch
+                }
+                if (!healthConnect.hasReadPermissions()) {
+                    healthGranted.value = false
+                    healthMessage.value = "Grant Health Connect read permission first"
+                    return@launch
+                }
+                val summaries = healthConnect.readDailySummaries(userId, days = 7)
+                if (summaries.isEmpty()) {
+                    healthMessage.value = "No Health Connect daily totals available"
+                    return@launch
+                }
+                trainingDao.upsertHealthSummaries(summaries)
+                summaries.forEach { summary ->
+                    trainingDao.enqueueOutbox(HealthOutboxBuilder.summary(summary))
+                }
+                syncScheduler.syncNow()
+                healthMessage.value = "Imported ${summaries.size} local health summaries"
+            } catch (error: Throwable) {
+                healthMessage.value = error.message ?: "Health Connect import failed"
+            } finally {
+                healthBusy.value = false
             }
         }
     }

@@ -80,6 +80,7 @@ fun ProfileRoute(
         onSelectExercise = viewModel::selectExercise,
         onRequestHealthPermissions = { launcher.launch(permissions) },
         onExportToHealthConnect = viewModel::exportToHealthConnect,
+        onRefreshHealthSummaries = viewModel::refreshHealthSummaries,
         onSignOut = onSignOut,
         onOpenProgress = onOpenProgress,
     )
@@ -92,6 +93,7 @@ fun ProfileScreen(
     onSelectExercise: (String) -> Unit,
     onRequestHealthPermissions: () -> Unit,
     onExportToHealthConnect: () -> Unit,
+    onRefreshHealthSummaries: () -> Unit,
     onSignOut: () -> Unit,
     onOpenProgress: () -> Unit,
     modifier: Modifier = Modifier,
@@ -188,6 +190,7 @@ fun ProfileScreen(
             state = state,
             onRequestHealthPermissions = onRequestHealthPermissions,
             onExportToHealthConnect = onExportToHealthConnect,
+            onRefreshHealthSummaries = onRefreshHealthSummaries,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -874,6 +877,7 @@ private fun HealthConnectCard(
     state: ProfileUiState,
     onRequestHealthPermissions: () -> Unit,
     onExportToHealthConnect: () -> Unit,
+    onRefreshHealthSummaries: () -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
     Column(
@@ -884,11 +888,13 @@ private fun HealthConnectCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = when {
-                !state.healthConnectAvailable -> "Health Connect is not available on this device."
-                state.healthConnectGranted -> "Connected. Workouts export as strength sessions with estimated active calories."
-                else -> "Grant write access to export workouts and active calories to Health Connect."
-            },
+            text = stringResource(
+                when {
+                    !state.healthConnectAvailable -> R.string.profile_health_unavailable_message
+                    state.healthConnectGranted -> R.string.profile_health_connected_message
+                    else -> R.string.profile_health_permission_message
+                },
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textSecondary,
         )
@@ -919,8 +925,45 @@ private fun HealthConnectCard(
                             color = if (state.healthBusy) colors.textSecondary else colors.solarGold,
                         )
                     }
+                    TextButton(
+                        onClick = onRefreshHealthSummaries,
+                        enabled = !state.healthBusy,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.profile_health_refresh),
+                            color = if (state.healthBusy) colors.textSecondary else colors.emberOrange,
+                        )
+                    }
                 }
             }
+        }
+        if (state.healthSummaries.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.profile_health_summary_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary,
+            )
+            state.healthSummaries.forEach { summary ->
+                Text(
+                    text = stringResource(
+                        R.string.profile_health_summary_row,
+                        LocalDate.ofEpochDay(summary.dayEpoch).toString(),
+                        summary.steps,
+                        summary.distanceMeters / 1000.0,
+                        summary.activeCalories,
+                        summary.workoutMinutes,
+                    ),
+                    style = PhoenixMonoTextStyle.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = colors.textPrimary,
+                )
+            }
+        } else if (state.healthConnectGranted) {
+            Text(
+                text = stringResource(R.string.profile_health_summary_empty),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary,
+            )
         }
     }
 }

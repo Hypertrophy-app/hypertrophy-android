@@ -1,6 +1,6 @@
 # HYPERTROPHY implementation reference
 
-Last updated: 2026-11-28
+Last updated: 2026-11-30
 
 This document is the source of truth for the sequential "make every spec item 100 percent"
 effort. It preserves the baseline audit, the order of work, the acceptance criteria for each
@@ -74,6 +74,10 @@ Status after Phase 5: Social Fitness and Friend Groups is complete with 10 compl
 0 missing. All other rows remain unchanged from the previous status. Core total after Phase 5 is
 56 complete, 4 partial, 2 missing.
 
+Status after Phase 6 implementation: Quality of life is 10 complete, 0 partial, 0 missing, which
+brings the core total to 62 complete, 0 partial, 0 missing. Final Phase 6 sign-off is still pending
+backend verification and manual 3D viewer confirmation.
+
 ### UI and UX
 
 - C: dual themes with exact Phoenix tokens (`core/designsystem/.../theme/Color.kt`, `Theme.kt`,
@@ -144,10 +148,18 @@ Status after Phase 5: Social Fitness and Friend Groups is complete with 10 compl
 ### Quality of life
 
 - C: music controls from workout screen; reorderable dashboard; quick workout; privacy-first AI.
-- P: Health Connect is write-only and manual; calendar is a weekly strip; sync is upload-only;
-  host session has no preset editor.
-- M: smart reminders; real 3D form model (`ExerciseFormViewer.kt` is a 2D placeholder and
-  `implementation(libs.sceneview)` is commented out).
+- C: real local SceneView form viewer with bundled and cached GLB assets, orbit, zoom, animated
+  playback, speed, target-muscle highlight, and reset.
+- C: local smart reminders driven by Room settings and a deterministic planner with local alarms.
+- C: Health Connect daily reads into Room plus compact daily-total outbox rows; Health Connect is
+  never authoritative.
+- C: two-way sync with batched outbox writes, typed D1 writes, `/api/sync/pull?since=`, newer-wins
+  Room merges, and a durable cursor.
+- C: week, month, and agenda calendar modes over the same Room schedule and session actions.
+- C: host preset editor that reorders queue entries, adjusts per-exercise breaks, persists to Room,
+  and resends the host session frame.
+- P: none.
+- M: none.
 
 ### Future expansion
 
@@ -166,8 +178,8 @@ section 6 exit with code 0. Do not start the next phase early.
 4. Phase 3, Progress Tracking and Analytics, complete.
 5. Phase 4, Challenges and Gamification, complete.
 6. Phase 5, Social Fitness and Friend Groups, complete.
-7. Phase 6, Quality of Life, including 3D form viewer, reminders, Health Connect reads, and sync,
-   current phase.
+7. Phase 6, Quality of Life, including 3D form viewer, reminders, Health Connect reads, and sync.
+   Implementation complete; final sign-off pending backend verification and manual viewer checks.
 8. Phase 7, Future Expansion.
 
 Social is deliberately later than gamification because gamification supplies challenges, milestones,
@@ -429,3 +441,13 @@ matching `compileSdk = 37`, Gradle `9.6.0`, AGP `9.4.0`, and JVM target `21`.
   were verified inside the debug APK. Manual device visual sign-off is pending with the prepared APK
   recorded in `docs/PHASE_6_STATUS.md`. Remaining Phase 6 items are reminders, Health Connect reads,
   two-way sync, calendar expansion, and the host preset editor.
+- 2026-11-30: remaining Phase 6 implementation completed. Room v7 adds reminder settings, health
+  summaries, sync state, and challenge progress columns. Local alarms, Health Connect reads, two-way
+  sync, month/agenda calendar modes, and the host preset editor are all Room-driven and use only free
+  on-device or existing backend facilities.
+- 2026-11-30: Android verification passed on the exact pending source state.
+  `.\gradlew.bat testDebugUnitTest --no-daemon` and `.\gradlew.bat assembleDebug --no-daemon` exited
+  0 from `android`. New pure tests cover reminder planning, sync merge, and pull cursor behavior.
+- 2026-11-30: backend verification is blocked in this session. `node`, `npm`, and `npx` are not
+  installed or on `PATH`, so `npx tsc --noEmit` and `npx wrangler deploy --dry-run` were not run.
+  Phase 6 final sign-off remains pending; see `docs/PHASE_6_STATUS.md`.
