@@ -666,14 +666,12 @@ class WorkoutBuilderViewModel @Inject constructor(
                     return
                 }
                 val moved = source.copy(scheduledDay = pending.dayEpoch)
-                trainingDao.deleteScheduledWithOutbox(
-                    id = source.id,
+                trainingDao.replaceScheduledWithOutbox(
+                    oldId = source.id,
                     userId = userId,
-                    outbox = PlannerOutboxBuilder.scheduleDelete(source.id, userId),
-                )
-                trainingDao.saveScheduledWithOutbox(
-                    entry = moved,
-                    outbox = PlannerOutboxBuilder.schedule(moved, "update"),
+                    moved = moved,
+                    deleteOutbox = PlannerOutboxBuilder.scheduleDelete(source.id, userId),
+                    updateOutbox = PlannerOutboxBuilder.schedule(moved, "update"),
                 )
             }
             ScheduleActionKind.PLAN_DRAFT,
