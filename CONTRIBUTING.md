@@ -26,7 +26,7 @@ cd ..\android
 feat/coach-rest-ring
 fix/sync-outbox-replay
 docs/release-checklist
-build/agp-8-10
+build/agp-9-4
 ```
 
 Rebase on `main` before requesting review. Merge with **squash**; the pull
@@ -39,7 +39,7 @@ Conventional Commits, imperative mood, no emojis:
 ```
 feat(squad): show presence in the host lobby
 fix(data): drop duplicate outbox rows on replay
-build(deps): bump compose bom to 2025.06.00
+build(deps): bump compose bom to 2026.06.01
 docs: record the release checklist
 ```
 
