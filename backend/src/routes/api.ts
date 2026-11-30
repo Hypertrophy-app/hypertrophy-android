@@ -300,11 +300,11 @@ apiRoutes.post("/sync", async (c) => {
     ),
   ];
   const membership = new Map<string, Set<string>>();
-  if (requestedSquadIds.length > 0) {
+  for (const squadIds of chunkValues(requestedSquadIds)) {
     const membershipRows = await db
       .select({ squadId: squadMembers.squadId, userId: squadMembers.userId })
       .from(squadMembers)
-      .where(inArray(squadMembers.squadId, requestedSquadIds));
+      .where(inArray(squadMembers.squadId, squadIds));
     for (const row of membershipRows) {
       const usersInSquad = membership.get(row.squadId) ?? new Set<string>();
       usersInSquad.add(row.userId);
@@ -365,7 +365,7 @@ apiRoutes.post("/sync", async (c) => {
     }
   >();
   const invitationIds = [...new Set([...parsedResponses.values()].map((response) => response.invitationId))];
-  if (invitationIds.length > 0) {
+  for (const ids of chunkValues(invitationIds)) {
     const rows = await db
       .select({
         id: workoutInvitations.id,
@@ -376,7 +376,7 @@ apiRoutes.post("/sync", async (c) => {
         status: workoutInvitations.status,
       })
       .from(workoutInvitations)
-      .where(inArray(workoutInvitations.id, invitationIds));
+      .where(inArray(workoutInvitations.id, ids));
     for (const row of rows) existingInvitations.set(row.id, row);
   }
 
@@ -386,14 +386,14 @@ apiRoutes.post("/sync", async (c) => {
   const progressChallengeIds = [
     ...new Set([...parsedProgress.values()].map((progress) => progress.challengeId)),
   ];
-  if (progressChallengeIds.length > 0) {
+  for (const ids of chunkValues(progressChallengeIds)) {
     const rows = await db
       .select({ challengeId: challengeProgress.challengeId, updatedAt: challengeProgress.updatedAt })
       .from(challengeProgress)
       .where(
         and(
           eq(challengeProgress.userId, userId),
-          inArray(challengeProgress.challengeId, progressChallengeIds),
+          inArray(challengeProgress.challengeId, ids),
         ),
       );
     for (const row of rows) existingProgress.set(row.challengeId, row.updatedAt);
@@ -401,11 +401,11 @@ apiRoutes.post("/sync", async (c) => {
 
   const existingHealth = new Map<number, number>();
   const healthDays = [...new Set([...parsedHealth.values()].map((summary) => summary.dayEpoch))];
-  if (healthDays.length > 0) {
+  for (const days of chunkValues(healthDays)) {
     const rows = await db
       .select({ dayEpoch: healthSummaries.dayEpoch, updatedAt: healthSummaries.updatedAt })
       .from(healthSummaries)
-      .where(and(eq(healthSummaries.userId, userId), inArray(healthSummaries.dayEpoch, healthDays)));
+      .where(and(eq(healthSummaries.userId, userId), inArray(healthSummaries.dayEpoch, days)));
     for (const row of rows) existingHealth.set(row.dayEpoch, row.updatedAt);
   }
 
@@ -414,11 +414,14 @@ apiRoutes.post("/sync", async (c) => {
   if (memberSquadIds.size > 0) {
     // Milestone idempotency: a retried sync reuses the outbox entry id, so an
     // id that is already persisted means the cards were already emitted.
-    const priorOutboxRows = await db
-      .select({ id: syncOutbox.id })
-      .from(syncOutbox)
-      .where(inArray(syncOutbox.id, entries.map((entry) => entry.id)));
-    const alreadySyncedEntryIds = new Set(priorOutboxRows.map((row) => row.id));
+    const alreadySyncedEntryIds = new Set<string>();
+    for (const ids of chunkValues(entries.map((entry) => entry.id))) {
+      const priorOutboxRows = await db
+        .select({ id: syncOutbox.id })
+        .from(syncOutbox)
+        .where(inArray(syncOutbox.id, ids));
+      for (const row of priorOutboxRows) alreadySyncedEntryIds.add(row.id);
+    }
 
     // Defensive second guard: a session that already exists (for example it
     // was written by POST /v1/workouts/sessions) must not produce cards again.
