@@ -1,9 +1,12 @@
 package app.hypertrophy.core.vision
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -185,12 +188,18 @@ fun CameraPermissionGate(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    val canRequestPermission = remember {
+        ContextCompat.shouldShowRequestPermissionRationale(
+            context,
+            Manifest.permission.CAMERA,
+        )
+    }
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { result -> granted = result }
 
     LaunchedEffect(Unit) {
-        if (!granted) launcher.launch(Manifest.permission.CAMERA)
+        if (!granted && canRequestPermission) launcher.launch(Manifest.permission.CAMERA)
     }
 
     if (granted) {
@@ -203,7 +212,22 @@ fun CameraPermissionGate(
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) {
+            Button(
+                onClick = {
+                    if (canRequestPermission) {
+                        launcher.launch(Manifest.permission.CAMERA)
+                    } else {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_APP_PERMISSION_SETTINGS,
+                            ).putExtra(
+                                Settings.EXTRA_APP_PACKAGE,
+                                context.packageName,
+                            ),
+                        )
+                    }
+                },
+            ) {
                 Text("Grant camera access to start form coaching")
             }
         }
