@@ -1,18 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  isPrivateObjectKey,
-  isSharedAssetKey,
-  normalizeAssetKey,
-  toPrivateObjectKey,
-} from "./assetKeys";
+import { isSharedAssetKey, normalizeAssetKey, toPrivateObjectKey } from "./assetKeys";
 
 describe("asset keys", () => {
   it("namespaces private assets by owner", () => {
     const objectKey = toPrivateObjectKey("user-1", "progress/front.png");
     expect(objectKey).toBe("user-1/progress/front.png");
-    expect(isPrivateObjectKey("user-1", objectKey)).toBe(true);
-    expect(isPrivateObjectKey("user-2", objectKey)).toBe(false);
   });
 
   it("keeps shared models public and immutable", () => {

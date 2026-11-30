@@ -451,7 +451,7 @@ apiRoutes.post("/sync", async (c) => {
     const priorSetsJson = historyRows.map((row) => row.setsJson);
 
     const [userRow] = await db
-      .select({ displayName: users.displayName, stealth: users.privacyStealthMode })
+      .select({ displayName: users.displayName })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);

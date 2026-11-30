@@ -17,6 +17,3 @@ export function toPrivateObjectKey(userId: string, key: string): string {
   return `${userId}/${key}`;
 }
 
-export function isPrivateObjectKey(userId: string, objectKey: string): boolean {
-  return objectKey.startsWith(`${userId}/`);
-}

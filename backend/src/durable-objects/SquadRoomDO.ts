@@ -70,12 +70,6 @@ export class SquadRoomDO extends DurableObject<Env> {
     });
   }
 
-  private squadIdFromRequest(request: Request): string {
-    const url = new URL(request.url);
-    const match = url.pathname.match(/\/rooms\/([^/]+)/);
-    return match?.[1] ?? "default";
-  }
-
   private readAttachment(socket: WebSocket): SocketAttachment | null {
     try {
       return socket.deserializeAttachment() as SocketAttachment | null;
