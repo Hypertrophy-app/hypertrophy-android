@@ -102,6 +102,9 @@ fun WorkoutBuilderRoute(
     val notice by viewModel.scheduleNotice.collectAsStateWithLifecycle()
     val substitutionTarget by viewModel.substitutionTarget.collectAsStateWithLifecycle()
     val substitutions by viewModel.substitutionOptions.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val muscleFilter by viewModel.muscleFilter.collectAsStateWithLifecycle()
+    val equipmentFilter by viewModel.equipmentFilter.collectAsStateWithLifecycle()
     val copySuffix = stringResource(R.string.planner_copy_suffix)
     var showRescheduleDays by remember { mutableStateOf(false) }
 
@@ -154,6 +157,9 @@ fun WorkoutBuilderRoute(
         onDeleteTemplate = viewModel::deleteTemplate,
         onScheduleDay = viewModel::requestSchedule,
         onRemoveScheduled = viewModel::removeScheduled,
+        searchQuery = searchQuery,
+        muscleFilter = muscleFilter,
+        equipmentFilter = equipmentFilter,
     )
 
     if (conflict != null) {
@@ -238,12 +244,15 @@ fun WorkoutBuilderScreen(
     onDeleteTemplate: (String) -> Unit,
     onScheduleDay: (Long, ScheduleActionKind, String?) -> Unit,
     onRemoveScheduled: (String) -> Unit,
+    searchQuery: String,
+    muscleFilter: String?,
+    equipmentFilter: String?,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPhoenixColors.current
-    var search by remember { mutableStateOf("") }
-    var activeMuscle by remember { mutableStateOf<String?>(null) }
-    var activeEquipment by remember { mutableStateOf<String?>(null) }
+    val search = searchQuery
+    val activeMuscle = muscleFilter
+    val activeEquipment = equipmentFilter
     var selectedDay by remember { mutableStateOf(LocalDate.now().toEpochDay()) }
     var monthAnchor by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
     var pendingTarget by remember { mutableStateOf<Pair<ScheduleActionKind, String>?>(null) }

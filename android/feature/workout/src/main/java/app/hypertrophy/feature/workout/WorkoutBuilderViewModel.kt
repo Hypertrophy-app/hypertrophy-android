@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 data class BuilderExercise(
@@ -118,6 +119,10 @@ class WorkoutBuilderViewModel @Inject constructor(
     private val muscle = MutableStateFlow<String?>(null)
     private val equipment = MutableStateFlow<String?>(null)
 
+    val searchQuery: StateFlow<String> = query.asStateFlow()
+    val muscleFilter: StateFlow<String?> = muscle.asStateFlow()
+    val equipmentFilter: StateFlow<String?> = equipment.asStateFlow()
+
     val exercises: StateFlow<List<ExerciseEntity>> = combine(query, muscle, equipment) { q, m, e ->
         Triple(q.ifBlank { null }, m, e)
     }.flatMapLatest { (q, m, e) ->
@@ -172,6 +177,8 @@ class WorkoutBuilderViewModel @Inject constructor(
 
     private val _selectedExercise = MutableStateFlow<ExerciseEntity?>(null)
     val selectedExercise: StateFlow<ExerciseEntity?> = _selectedExercise
+
+    private var modelGeneration = 0
 
     private var pendingSchedule: PendingSchedule? = null
     private var dismissedSuggestionKey: String? = null
@@ -308,14 +315,19 @@ class WorkoutBuilderViewModel @Inject constructor(
     }
 
     fun selectExercise(exercise: ExerciseEntity) {
+        val generation = ++modelGeneration
         _selectedExercise.value = exercise
         viewModelScope.launch {
-            _modelFile.value = modelCache.cachedModel(exercise.id)
+            val model = modelCache.cachedModel(exercise.id)
                 ?: modelCache.resolveModel(exercise.id)
+            if (generation == modelGeneration) {
+                _modelFile.value = model
+            }
         }
     }
 
     fun clearSelection() {
+        modelGeneration += 1
         _selectedExercise.value = null
         _modelFile.value = null
     }
