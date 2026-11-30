@@ -449,7 +449,7 @@ private fun NoticeBanner(notice: ScheduleNotice, onDismiss: () -> Unit) {
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text(stringResource(R.string.planner_cancel), color = colors.textSecondary)
+                Text(stringResource(R.string.planner_dismiss_notice), color = colors.textSecondary)
             }
         }
     }
