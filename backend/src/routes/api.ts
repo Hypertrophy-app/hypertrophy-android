@@ -28,7 +28,11 @@ import { buildGamificationSnapshot, isoWeekKey, isoWeekRange } from "../gamifica
 import { buildMilestoneCards } from "../milestones";
 import type { AuthVariables } from "../middleware/auth";
 import { effectivePrivacy, resolvePrivacyWinner } from "../privacy";
-import { isSupportedOutboxEntity, OPAQUE_OUTBOX_ENTITIES } from "../syncEntities";
+import {
+  isSupportedOutboxEntity,
+  OPAQUE_OUTBOX_ENTITIES,
+  storedOutboxId,
+} from "../syncEntities";
 import {
   buildActivityDraft,
   formatInvitationActivity,
@@ -417,7 +421,8 @@ apiRoutes.post("/sync", async (c) => {
     // Milestone idempotency: a retried sync reuses the outbox entry id, so an
     // id that is already persisted means the cards were already emitted.
     const alreadySyncedEntryIds = new Set<string>();
-    for (const ids of chunkValues(entries.map((entry) => entry.id))) {
+    const storedEntryIds = entries.map((entry) => storedOutboxId(userId, entry.id));
+    for (const ids of chunkValues(storedEntryIds)) {
       const priorOutboxRows = await db
         .select({ id: syncOutbox.id })
         .from(syncOutbox)
@@ -456,7 +461,12 @@ apiRoutes.post("/sync", async (c) => {
       const squadId =
         session.squadId && memberSquadIds.has(session.squadId) ? session.squadId : null;
       if (!squadId) continue;
-      if (alreadySyncedEntryIds.has(entryId) || existingSessionIds.has(session.id)) continue;
+      if (
+        alreadySyncedEntryIds.has(storedOutboxId(userId, entryId)) ||
+        existingSessionIds.has(session.id)
+      ) {
+        continue;
+      }
 
       if (!effectiveStealth) {
         const cards = buildMilestoneCards({
@@ -506,7 +516,7 @@ apiRoutes.post("/sync", async (c) => {
       db
         .insert(syncOutbox)
         .values({
-          id: entry.id,
+          id: storedOutboxId(userId, entry.id),
           userId,
           entityType: entry.entityType,
           entityId: entry.entityId,
