@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -40,26 +41,35 @@ class SquadWebSocketClient(
         if (running) return
         running = true
         scope.launch {
-            try {
-                // Identity comes from the verified JWT (the backend replaces any
-                // userId query param with the token's sub before it reaches the
-                // durable object).
-                client.webSocket("$baseUrl/rooms/$squadId?squadId=$squadId") {
-                    launch {
-                        for (msg in sendChannel) {
-                            send(Frame.Text(msg))
+            var failures = 0
+            while (running && failures < MAX_RECONNECT_ATTEMPTS) {
+                var connected = false
+                try {
+                    // Identity comes from the verified JWT (the backend replaces any
+                    // userId query param with the token's sub before it reaches the
+                    // durable object).
+                    client.webSocket("$baseUrl/rooms/$squadId?squadId=$squadId") {
+                        connected = true
+                        launch {
+                            for (msg in sendChannel) {
+                                send(Frame.Text(msg))
+                            }
+                        }
+                        for (frame in incoming) {
+                            if (frame is Frame.Text) {
+                                _incoming.emit(frame.readText())
+                            }
                         }
                     }
-                    for (frame in incoming) {
-                        if (frame is Frame.Text) {
-                            _incoming.emit(frame.readText())
-                        }
+                } catch (_: Throwable) {
+                    // A dropped socket must recover without waiting for a squad reselection.
+                }
+                if (running) {
+                    failures = if (connected) 0 else failures + 1
+                    if (failures < MAX_RECONNECT_ATTEMPTS) {
+                        delay((1L shl failures.coerceAtMost(4)) * 1_000L)
                     }
                 }
-            } catch (_: Throwable) {
-                // connection closed; caller may reconnect
-            } finally {
-                running = false
             }
         }
     }
@@ -101,5 +111,9 @@ class SquadWebSocketClient(
     fun disconnect() {
         running = false
         client.close()
+    }
+
+    private companion object {
+        const val MAX_RECONNECT_ATTEMPTS = 6
     }
 }

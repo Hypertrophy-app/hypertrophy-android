@@ -274,7 +274,8 @@ class SquadViewModel @Inject constructor(
         socket = newSocket
         socketJob = viewModelScope.launch {
             newSocket.incoming.collect { text ->
-                applyEvent(SquadWireParser.parse(text))
+                // Drop buffered frames from a squad that is no longer selected.
+                applyEvent(SquadWireParser.parse(text), squadId)
             }
         }
         newSocket.connect(squadId)
@@ -603,8 +604,9 @@ class SquadViewModel @Inject constructor(
         }
     }
 
-    private suspend fun applyEvent(event: SquadEvent) {
+    private suspend fun applyEvent(event: SquadEvent, eventSquadId: String) {
         val squadId = _state.value.selectedSquadId ?: return
+        if (squadId != eventSquadId) return
         when (event) {
             is SquadEvent.History -> {
                 socialDao.upsertMessages(event.messages.map { it.toEntity(squadId) })
@@ -686,7 +688,7 @@ class SquadViewModel @Inject constructor(
                 _state.update { it.copy(error = null) }
             }
 
-            is SquadEvent.Activity -> ingestActivity(event.activity)
+            is SquadEvent.Activity -> ingestActivity(event.activity, squadId)
 
             is SquadEvent.Error -> {
                 if (event.code == "session_exists") {
@@ -700,14 +702,13 @@ class SquadViewModel @Inject constructor(
         }
     }
 
-    private suspend fun ingestActivity(activity: SquadActivityUi) {
+    private suspend fun ingestActivity(activity: SquadActivityUi, squadId: String) {
         val isNew = seenActivityIds.add(activity.id)
         if (isNew && activityBaselineInitialized &&
             activity.userId != userId && !_state.value.stealthMode
         ) {
             notifier.notify(activity)
         }
-        val squadId = _state.value.selectedSquadId ?: return
         socialDao.insertActivities(
             listOf(
                 SquadActivityEntity(
