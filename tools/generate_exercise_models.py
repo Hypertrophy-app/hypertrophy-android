@@ -26,6 +26,7 @@ OUTPUT_DIR = REPO_ROOT / "android" / "feature" / "workout" / "src" / "main" / "a
 
 TIMES: Weights = (0.0, 0.6, 1.2, 1.8, 2.4)
 BELL: Weights = (0.0, 0.5, 1.0, 0.5, 0.0)
+REVERSE: Weights = (1.0, 0.5, 0.0, 0.5, 1.0)
 DOUBLE: Weights = (0.0, 1.0, 0.0, 1.0, 0.0)
 PROFILES = ("squat", "hinge", "horizontal_push", "vertical_push", "pull", "isolation")
 IDENTITY: Quat = (0.0, 0.0, 0.0, 1.0)
@@ -140,7 +141,7 @@ class BufferBuilder:
 
     def add_translations(self, values: Sequence[Vec3]) -> int:
         flat = [component for value in values for component in value]
-        return self.add_accessor(flat, 5126, "VEC3", len(values))
+        return self.add_accessor(flat, 5126, "VEC3", len(values), bounds=True)
 
 
 class MeshBuilder:
@@ -314,41 +315,43 @@ def sym(joint: str, rest: Euler, delta: Euler, weights: Weights = BELL) -> Dict[
 
 
 # Generic profile trajectories are retained for the six fallback assets.
+# Sign conventions: a positive X rotation leans the torso forward, while a negative X rotation
+# swings a hanging arm or leg forward. The grounding pass below turns these joint angles into a
+# floor-contact root height, so every pose stays planted.
 PROFILE_MOTION: Dict[str, Dict[str, Motion]] = {
     "squat": {
-        "torso": motion((0, 0, 0), (-25, 0, 0)),
+        "torso": motion((0, 0, 0), (25, 0, 0)),
         **sym("upper_arm", (0, 0, 0), (-85, 0, 0)),
         **sym("forearm", (0, 0, 0), (10, 0, 0)),
         **sym("upper_leg", (0, 0, 0), (-85, 0, 0)),
         **sym("shin", (0, 0, 0), (130, 0, 0)),
     },
     "hinge": {
-        "pelvis": motion((0, 0, 0), (-15, 0, 0)),
-        "torso": motion((0, 0, 0), (-75, 0, 0)),
+        "torso": motion((0, 0, 0), (75, 0, 0)),
         **sym("upper_arm", (0, 0, 0), (-5, 0, 0)),
         **sym("upper_leg", (0, 0, 0), (-40, 0, 0)),
         **sym("shin", (0, 0, 0), (60, 0, 0)),
     },
     "horizontal_push": {
-        **sym("upper_arm", (-75, 0, 0), (0, 0, 0), DOUBLE),
-        **sym("forearm", (0, 0, 0), (45, 0, 0), DOUBLE),
-        **sym("upper_leg", (-5, 0, 0), (0, 0, 0), DOUBLE),
-        **sym("shin", (5, 0, 0), (0, 0, 0), DOUBLE),
+        **sym("upper_arm", (-45, 0, 0), (-45, 0, 0)),
+        **sym("forearm", (-90, 0, 0), (90, 0, 0)),
+        **sym("upper_leg", (0, 0, 0), (0, 0, 0), DOUBLE),
+        **sym("shin", (85, 0, 0), (0, 0, 0), DOUBLE),
     },
     "vertical_push": {
-        "torso": motion((0, 0, 0), (-5, 0, 0)),
-        **sym("upper_arm", (-90, 0, 0), (-75, 0, 0)),
-        **sym("forearm", (-85, 0, 0), (75, 0, 0)),
+        "torso": motion((0, 0, 0), (5, 0, 0)),
+        **sym("upper_arm", (-90, 0, 0), (-80, 0, 0)),
+        **sym("forearm", (-90, 0, 0), (85, 0, 0)),
     },
     "pull": {
-        "torso": motion((0, 0, 0), (-10, 0, 0)),
+        "torso": motion((0, 0, 0), (10, 0, 0)),
         **sym("upper_arm", (-165, 0, 0), (45, 0, 0)),
-        **sym("forearm", (-10, 0, 0), (-80, 0, 0)),
+        **sym("forearm", (0, 0, 0), (-80, 0, 0)),
         **sym("upper_leg", (0, 0, 0), (-15, 0, 0)),
         **sym("shin", (0, 0, 0), (20, 0, 0)),
     },
     "isolation": {
-        **sym("upper_arm", (-10, 0, 0), (0, 0, 0)),
+        **sym("upper_arm", (-8, 0, 0), (0, 0, 0)),
         **sym("forearm", (0, 0, 0), (-130, 0, 0)),
     },
 }
@@ -357,111 +360,118 @@ PROFILE_MOTION: Dict[str, Dict[str, Motion]] = {
 # symmetry, or timing so the animation matches the named movement rather than its profile.
 STYLE_MOTION: Dict[str, Dict[str, Motion]] = {
     "back_squat": {
-        "torso": motion((0, 0, 0), (-20, 0, 0)),
-        **sym("upper_arm", (-35, 0, 0), (-20, 0, 0)),
-        **sym("forearm", (-80, 0, 0), (0, 0, 0)),
+        "torso": motion((0, 0, 0), (20, 0, 0)),
+        **sym("upper_arm", (115, 0, 0), (0, 0, 0)),
+        **sym("forearm", (-105, 0, 0), (0, 0, 0)),
         **sym("upper_leg", (0, 0, 0), (-88, 0, 0)),
         **sym("shin", (0, 0, 0), (132, 0, 0)),
     },
     "front_squat": {
-        "torso": motion((0, 0, 0), (-6, 0, 0)),
-        **sym("upper_arm", (-112, 0, 0), (-14, 0, 0)),
-        **sym("forearm", (-100, 0, 0), (0, 0, 0)),
+        "torso": motion((0, 0, 0), (6, 0, 0)),
+        **sym("upper_arm", (-25, 0, 0), (0, 0, 0)),
+        **sym("forearm", (-135, 0, 0), (0, 0, 0)),
         **sym("upper_leg", (0, 0, 0), (-92, 0, 0)),
         **sym("shin", (0, 0, 0), (138, 0, 0)),
     },
     "goblet_squat": {
-        "torso": motion((0, 0, 0), (-14, 0, 0)),
-        **sym("upper_arm", (-72, 0, 0), (-16, 0, 0)),
-        **sym("forearm", (-110, 0, 0), (0, 0, 0)),
+        "torso": motion((0, 0, 0), (14, 0, 0)),
+        **sym("upper_arm", (-30, 0, 0), (0, 0, 0)),
+        **sym("forearm", (-100, 0, 0), (0, 0, 0)),
         **sym("upper_leg", (0, 0, 0), (-86, 0, 0)),
         **sym("shin", (0, 0, 0), (128, 0, 0)),
     },
     "leg_press": {
-        **sym("upper_arm", (-42, 0, 0), (-8, 0, 0)),
+        **sym("upper_arm", (-40, 0, 0), (0, 0, 0)),
+        **sym("forearm", (-20, 0, 0), (0, 0, 0)),
         **sym("upper_leg", (-70, 0, 0), (58, 0, 0)),
         **sym("shin", (92, 0, 0), (-72, 0, 0)),
     },
     "bulgarian_split_squat": {
-        "torso": motion((0, 0, 0), (-12, 0, 0)),
-        **sym("upper_arm", (-12, 0, 0), (-6, 0, 0)),
-        "upper_leg_L": motion((-45, 0, 0), (0, 0, 0)),
-        "shin_L": motion((70, 0, 0), (0, 0, 0)),
-        "foot_L": motion((25, 0, 0), (0, 0, 0)),
-        "upper_leg_R": motion((0, 0, 0), (-80, 0, 0)),
-        "shin_R": motion((0, 0, 0), (125, 0, 0)),
+        "torso": motion((0, 0, 0), (12, 0, 0)),
+        **sym("upper_arm", (-10, 0, 0), (0, 0, 0)),
+        # Rear leg (L) folds behind onto the bench; front leg (R) tracks over the foot.
+        "upper_leg_L": motion((31, 0, 0), (0, 0, 0)),
+        "shin_L": motion((68, 0, 0), (37, 0, 0)),
+        "foot_L": motion((-60, 0, 0), (0, 0, 0)),
+        "upper_leg_R": motion((-5, 0, 0), (-64, 0, 0)),
+        "shin_R": motion((5, 0, 0), (64, 0, 0)),
     },
     "deadlift": {
-        "torso": motion((0, 0, 0), (-52, 0, 0)),
-        **sym("upper_arm", (-5, 0, 0), (0, 0, 0)),
-        **sym("upper_leg", (0, 0, 0), (-76, 0, 0)),
-        **sym("shin", (0, 0, 0), (110, 0, 0)),
+        "torso": motion((52, 0, 0), (-52, 0, 0), REVERSE),
+        **sym("upper_arm", (0, 0, 0), (0, 0, 0)),
+        **sym("upper_leg", (-76, 0, 0), (76, 0, 0), REVERSE),
+        **sym("shin", (110, 0, 0), (-110, 0, 0), REVERSE),
     },
     "rdl": {
-        "torso": motion((0, 0, 0), (-68, 0, 0)),
+        "torso": motion((0, 0, 0), (68, 0, 0)),
         **sym("upper_arm", (-4, 0, 0), (0, 0, 0)),
         **sym("upper_leg", (0, 0, 0), (-18, 0, 0)),
         **sym("shin", (0, 0, 0), (26, 0, 0)),
     },
     "hip_thrust": {
-        "pelvis": motion((0, 0, 0), (-16, 0, 0)),
-        "torso": motion((-20, 0, 0), (26, 0, 0)),
-        **sym("upper_leg", (-75, 0, 0), (48, 0, 0)),
-        **sym("shin", (80, 0, 0), (-50, 0, 0)),
+        # Shoulders stay parked on the bench while the pelvis lifts; the shins remain vertical.
+        "torso": motion((-68, 0, 0), (-12, 0, 0)),
+        **sym("upper_leg", (-111, 0, 0), (14, 0, 0)),
+        **sym("shin", (111, 0, 0), (-14, 0, 0)),
     },
     "kettlebell_swing": {
-        "torso": motion((0, 0, 0), (-56, 0, 0)),
-        **sym("upper_arm", (-25, 0, 0), (-46, 0, 0)),
-        **sym("upper_leg", (0, 0, 0), (-36, 0, 0)),
-        **sym("shin", (0, 0, 0), (56, 0, 0)),
+        "torso": motion((0, 0, 0), (56, 0, 0), REVERSE),
+        **sym("upper_arm", (56, 0, 0), (-116, 0, 0), REVERSE),
+        **sym("upper_leg", (-36, 0, 0), (36, 0, 0), REVERSE),
+        **sym("shin", (56, 0, 0), (-56, 0, 0), REVERSE),
     },
     "good_morning": {
-        "torso": motion((0, 0, 0), (-72, 0, 0)),
-        **sym("upper_arm", (-100, 0, 0), (0, 0, 0)),
+        "torso": motion((0, 0, 0), (72, 0, 0)),
+        **sym("upper_arm", (110, 0, 0), (0, 0, 0)),
+        **sym("forearm", (-100, 0, 0), (0, 0, 0)),
         **sym("upper_leg", (0, 0, 0), (-12, 0, 0)),
         **sym("shin", (0, 0, 0), (18, 0, 0)),
     },
     "bench_press": {
-        **sym("upper_arm", (-55, 0, 0), (40, 0, 0)),
-        **sym("forearm", (-90, 0, 0), (66, 0, 0)),
-        **sym("upper_leg", (-10, 0, 0), (0, 0, 0)),
-        **sym("shin", (15, 0, 0), (0, 0, 0)),
+        **sym("upper_arm", (-45, 0, 0), (-45, 0, 0)),
+        **sym("forearm", (-90, 0, 0), (90, 0, 0)),
+        # Tuck the knees so the feet reach the floor beside the bench.
+        **sym("upper_leg", (31, 0, 0), (0, 0, 0)),
+        **sym("shin", (59, 0, 0), (0, 0, 0)),
     },
     "dumbbell_bench": {
-        "upper_arm_L": motion((-60, 0, -10), (42, 0, 4)),
-        "upper_arm_R": motion((-60, 0, 10), (42, 0, -4)),
-        "forearm_L": motion((-95, 0, 0), (70, 0, 0)),
-        "forearm_R": motion((-95, 0, 0), (72, 0, 0)),
-        **sym("upper_leg", (-12, 0, 0), (0, 0, 0)),
+        "upper_arm_L": motion((-45, 0, -10), (-45, 0, 4)),
+        "upper_arm_R": motion((-45, 0, 10), (-45, 0, -4)),
+        "forearm_L": motion((-90, 0, 0), (90, 0, 0)),
+        "forearm_R": motion((-90, 0, 0), (92, 0, 0)),
+        **sym("upper_leg", (31, 0, 0), (0, 0, 0)),
+        **sym("shin", (59, 0, 0), (0, 0, 0)),
     },
     "push_up": {
-        "torso": motion((0, 0, 0), (-8, 0, 0)),
-        **sym("upper_arm", (-78, 0, 0), (20, 0, 0)),
-        **sym("forearm", (0, 0, 0), (68, 0, 0)),
-        **sym("upper_leg", (-2, 0, 0), (0, 0, 0)),
+        **sym("upper_arm", (-60, 0, 0), (45, 0, 0)),
+        **sym("forearm", (0, 0, 0), (-90, 0, 0)),
+        **sym("upper_leg", (0, 0, 0), (0, 0, 0)),
+        **sym("shin", (0, 0, 0), (0, 0, 0)),
     },
     "incline_bench": {
-        **sym("upper_arm", (-70, 0, 0), (45, 0, 0)),
-        **sym("forearm", (-95, 0, 0), (72, 0, 0)),
-        **sym("upper_leg", (-14, 0, 0), (0, 0, 0)),
+        **sym("upper_arm", (-50, 0, 0), (-45, 0, 0)),
+        **sym("forearm", (-90, 0, 0), (85, 0, 0)),
+        **sym("upper_leg", (0, 0, 0), (0, 0, 0)),
+        **sym("shin", (80, 0, 0), (0, 0, 0)),
     },
     "dips": {
-        "torso": motion((0, 0, 0), (-8, 0, 0)),
-        **sym("upper_arm", (0, 0, 0), (-38, 0, 0)),
-        **sym("forearm", (0, 0, 0), (-78, 0, 0)),
+        **sym("upper_arm", (-10, 0, 0), (-5, 0, 0)),
+        **sym("forearm", (0, 0, 0), (80, 0, 0)),
         **sym("upper_leg", (-8, 0, 0), (12, 0, 0)),
     },
     "overhead_press": {
-        "torso": motion((0, 0, 0), (-4, 0, 0)),
+        "torso": motion((0, 0, 0), (4, 0, 0)),
         **sym("upper_arm", (-100, 0, 0), (-64, 0, 0)),
         **sym("forearm", (-100, 0, 0), (90, 0, 0)),
     },
     "dumbbell_shoulder_press": {
-        "torso": motion((0, 0, 0), (-3, 0, 0)),
+        "torso": motion((0, 0, 0), (3, 0, 0)),
         "upper_arm_L": motion((-96, 0, -8), (-68, 0, 6)),
         "upper_arm_R": motion((-96, 0, 8), (-70, 0, -6)),
         "forearm_L": motion((-105, 0, 0), (94, 0, 0)),
         "forearm_R": motion((-105, 0, 0), (96, 0, 0)),
+        **sym("upper_leg", (-72, 0, 0), (0, 0, 0)),
+        **sym("shin", (72, 0, 0), (0, 0, 0)),
     },
     "lateral_raise": {
         "upper_arm_L": motion((0, 0, -5), (0, 0, -75)),
@@ -470,21 +480,23 @@ STYLE_MOTION: Dict[str, Dict[str, Motion]] = {
         "forearm_R": motion((0, 0, 0), (0, 0, 10)),
     },
     "pike_push_up": {
-        "torso": motion((0, 0, 0), (-10, 0, 0)),
-        **sym("upper_arm", (-90, 0, 0), (35, 0, 0)),
-        **sym("forearm", (0, 0, 0), (46, 0, 0)),
+        "torso": motion((115, 0, 0), (0, 0, 0)),
+        **sym("upper_arm", (-115, 0, 0), (15, 0, 0)),
+        **sym("forearm", (0, 0, 0), (-35, 0, 0)),
+        **sym("upper_leg", (30, 0, 0), (0, 0, 0)),
+        **sym("shin", (-30, 0, 0), (0, 0, 0)),
     },
     "handstand_push_up": {
-        **sym("upper_arm", (180, 0, 0), (-26, 0, 0)),
-        **sym("forearm", (0, 0, 0), (-70, 0, 0)),
+        **sym("upper_arm", (180, 0, 0), (-30, 0, 0)),
+        **sym("forearm", (0, 0, 0), (-40, 0, 0)),
     },
     "pull_up": {
-        "torso": motion((0, 0, 0), (-8, 0, 0)),
+        "torso": motion((0, 0, 0), (8, 0, 0)),
         **sym("upper_arm", (-165, 0, 0), (36, 0, 0)),
         **sym("forearm", (0, 0, 0), (-76, 0, 0)),
     },
     "chin_up": {
-        "torso": motion((0, 0, 0), (-5, 0, 0)),
+        "torso": motion((0, 0, 0), (5, 0, 0)),
         **sym("upper_arm", (-165, 0, 0), (34, 0, 0)),
         "forearm_L": motion((0, 0, -12), (-70, 0, 4)),
         "forearm_R": motion((0, 0, 12), (-72, 0, -4)),
@@ -502,9 +514,11 @@ STYLE_MOTION: Dict[str, Dict[str, Motion]] = {
         "forearm_R": motion((-20, 0, 0), (-66, 0, 0)),
     },
     "lat_pulldown": {
-        "torso": motion((0, 0, 0), (-6, 0, 0)),
+        "torso": motion((0, 0, 0), (6, 0, 0)),
         **sym("upper_arm", (-150, 0, 0), (56, 0, 0)),
         **sym("forearm", (-15, 0, 0), (-70, 0, 0)),
+        **sym("upper_leg", (-72, 0, 0), (0, 0, 0)),
+        **sym("shin", (72, 0, 0), (0, 0, 0)),
     },
     "bicep_curl": {
         **sym("upper_arm", (-8, 0, 0), (0, 0, 0)),
@@ -522,12 +536,15 @@ STYLE_MOTION: Dict[str, Dict[str, Motion]] = {
         "forearm_R": motion((-40, 0, 20), (64, 0, -26)),
     },
     "plank": {
-        "pelvis": motion((0, 0, 0), (-3, 0, 0)),
-        "torso": motion((0, 0, 0), (4, 0, 0)),
-        **sym("upper_arm", (-90, 0, 0), (0, 0, 0)),
+        # Forearms flat on the mat, toes planted, body in one straight line.
+        **sym("upper_arm", (-80, 0, 0), (0, 0, 0)),
+        **sym("forearm", (-90, 0, 0), (0, 0, 0)),
+        **sym("upper_leg", (0, 0, 0), (0, 0, 0)),
+        **sym("shin", (0, 0, 0), (0, 0, 0)),
+        **sym("foot", (25, 0, 0), (0, 0, 0)),
     },
     "hanging_leg_raise": {
-        "torso": motion((0, 0, 0), (-6, 0, 0)),
+        "torso": motion((0, 0, 0), (6, 0, 0)),
         **sym("upper_arm", (-165, 0, 0), (0, 0, 0)),
         "upper_leg_L": motion((0, 0, 0), (-82, 0, 0)),
         "upper_leg_R": motion((0, 0, 0), (-86, 0, 0)),
@@ -559,15 +576,6 @@ PROFILE_TARGETS: Dict[str, Tuple[str, ...]] = {
     "isolation": ("forearm", "upper_arm"),
 }
 
-PROFILE_ROOT_HEIGHTS: Dict[str, Weights] = {
-    "squat": (0.95, 0.82, 0.68, 0.82, 0.95),
-    "hinge": (0.92, 0.86, 0.80, 0.86, 0.92),
-    "horizontal_push": (0.42, 0.32, 0.42, 0.32, 0.42),
-    "vertical_push": (0.95, 0.95, 0.95, 0.95, 0.95),
-    "pull": (1.00, 1.08, 1.14, 1.08, 1.00),
-    "isolation": (0.95, 0.95, 0.95, 0.95, 0.95),
-}
-
 
 @dataclass(frozen=True)
 class Exercise:
@@ -579,8 +587,8 @@ class Exercise:
     cues: Tuple[str, ...]
     style: str
     root_rotation: Euler = (0.0, 0.0, 0.0)
-    base_height: float = 0.95
-    height_delta: float = 0.0
+    contact: str = "feet"
+    contact_height: float = 0.0
     props: Tuple[str, ...] = ()
 
 
@@ -588,77 +596,78 @@ class Exercise:
 EXERCISES: Tuple[Exercise, ...] = (
     Exercise("ex_back_squat", "Back Squat", "squat", "quadriceps", "barbell",
              ("Brace core", "Sit back and down", "Drive through heels"), "back_squat",
-             base_height=0.98, height_delta=-0.28, props=("rack",)),
+             props=("rack",)),
     Exercise("ex_front_squat", "Front Squat", "squat", "quadriceps", "barbell",
              ("Elbows high", "Upright torso", "Full depth"), "front_squat",
-             base_height=1.00, height_delta=-0.26, props=("rack",)),
+             props=("rack",)),
     Exercise("ex_goblet_squat", "Goblet Squat", "squat", "quadriceps", "dumbbell",
-             ("Hold weight at chest", "Sit between hips", "Knees track toes"), "goblet_squat",
-             base_height=0.97, height_delta=-0.27),
+             ("Hold weight at chest", "Sit between hips", "Knees track toes"), "goblet_squat"),
     Exercise("ex_leg_press", "Leg Press", "squat", "quadriceps", "machine",
              ("Feet shoulder width", "Control descent", "Do not lock knees"), "leg_press",
-             root_rotation=(-55.0, 0.0, 0.0), base_height=0.62, props=("machine",)),
+             root_rotation=(-55.0, 0.0, 0.0), contact="seat", contact_height=0.54,
+             props=("machine",)),
     Exercise("ex_bulgarian_split_squat", "Bulgarian Split Squat", "squat", "quadriceps", "dumbbell",
              ("Rear foot elevated", "Vertical shin", "Drive up"), "bulgarian_split_squat",
-             base_height=0.88, height_delta=-0.20, props=("bench",)),
+             props=("bench",)),
     Exercise("ex_deadlift", "Conventional Deadlift", "hinge", "hamstrings", "barbell",
-             ("Hinge at hips", "Bar close to shins", "Lock out hips"), "deadlift",
-             base_height=0.98, height_delta=-0.18),
+             ("Hinge at hips", "Bar close to shins", "Lock out hips"), "deadlift"),
     Exercise("ex_rdl", "Romanian Deadlift", "hinge", "hamstrings", "barbell",
-             ("Soft knees", "Hinge until stretch", "Return with hips"), "rdl",
-             base_height=1.00, height_delta=-0.08),
+             ("Soft knees", "Hinge until stretch", "Return with hips"), "rdl"),
     Exercise("ex_hip_thrust", "Hip Thrust", "hinge", "glutes", "barbell",
              ("Shoulders on bench", "Drive hips up", "Squeeze glutes"), "hip_thrust",
-             root_rotation=(70.0, 0.0, 0.0), base_height=0.52, height_delta=0.14, props=("bench",)),
+             props=("bench",)),
     Exercise("ex_kettlebell_swing", "Kettlebell Swing", "hinge", "glutes", "kettlebell",
-             ("Hike bell back", "Explosive hip snap", "Float to chest"), "kettlebell_swing",
-             base_height=0.98, height_delta=-0.04),
+             ("Hike bell back", "Explosive hip snap", "Float to chest"), "kettlebell_swing"),
     Exercise("ex_good_morning", "Good Morning", "hinge", "hamstrings", "barbell",
              ("Bar on traps", "Hinge forward", "Keep back neutral"), "good_morning",
-             base_height=0.98, height_delta=-0.06, props=("rack",)),
+             props=("rack",)),
     Exercise("ex_bench_press", "Barbell Bench Press", "horizontal_push", "chest", "barbell",
              ("Retract scapulae", "Lower to chest", "Press up"), "bench_press",
-             root_rotation=(-90.0, 0.0, 0.0), base_height=0.52, props=("bench", "rack")),
+             root_rotation=(-90.0, 0.0, 0.0), contact="back", contact_height=0.48,
+             props=("bench", "rack")),
     Exercise("ex_dumbbell_bench", "Dumbbell Bench Press", "horizontal_push", "chest", "dumbbell",
              ("Neutral wrists", "Full range", "Control descent"), "dumbbell_bench",
-             root_rotation=(-90.0, 0.0, 0.0), base_height=0.52, props=("bench",)),
+             root_rotation=(-90.0, 0.0, 0.0), contact="back", contact_height=0.48,
+             props=("bench",)),
     Exercise("ex_push_up", "Push-Up", "horizontal_push", "chest", "bodyweight",
              ("Plank position", "Elbows 45 deg", "Full lockout"), "push_up",
-             root_rotation=(82.0, 0.0, 0.0), base_height=0.44, height_delta=-0.08, props=("mat",)),
+             root_rotation=(60.0, 0.0, 0.0), contact="front", props=("mat",)),
     Exercise("ex_incline_bench", "Incline Bench Press", "horizontal_push", "chest", "barbell",
              ("30-45 degree bench", "Lower to upper chest", "Press"), "incline_bench",
-             root_rotation=(-38.0, 0.0, 0.0), base_height=0.62, props=("incline_bench",)),
+             root_rotation=(-38.0, 0.0, 0.0), contact="back", contact_height=0.65,
+             props=("incline_bench",)),
     Exercise("ex_dips", "Chest Dips", "horizontal_push", "chest", "bodyweight",
              ("Lean forward", "Lower until stretch", "Press up"), "dips",
-             root_rotation=(8.0, 0.0, 0.0), base_height=1.15, height_delta=-0.14,
+             root_rotation=(8.0, 0.0, 0.0), contact="hands", contact_height=1.02,
              props=("parallel_bars",)),
     Exercise("ex_overhead_press", "Overhead Press", "vertical_push", "front_delts", "barbell",
              ("Brace core", "Press overhead", "Lock out"), "overhead_press"),
     Exercise("ex_dumbbell_shoulder_press", "Dumbbell Shoulder Press", "vertical_push", "front_delts", "dumbbell",
              ("Seated or standing", "Press up", "Control down"), "dumbbell_shoulder_press",
-             props=("bench",)),
+             contact="seat", contact_height=0.48, props=("bench",)),
     Exercise("ex_lateral_raise", "Lateral Raise", "isolation", "side_delts", "dumbbell",
              ("Slight elbow bend", "Raise to shoulder", "Lower slowly"), "lateral_raise"),
     Exercise("ex_pike_push_up", "Pike Push-Up", "vertical_push", "front_delts", "bodyweight",
              ("Hips high", "Head toward floor", "Press up"), "pike_push_up",
-             root_rotation=(62.0, 0.0, 0.0), base_height=0.72, height_delta=-0.10, props=("mat",)),
+             contact="front", props=("mat",)),
     Exercise("ex_handstand_push_up", "Handstand Push-Up", "vertical_push", "front_delts", "bodyweight",
              ("Kick to wall", "Lower head", "Press"), "handstand_push_up",
-             root_rotation=(180.0, 0.0, 0.0), base_height=1.15, height_delta=-0.12, props=("wall",)),
+             root_rotation=(180.0, 0.0, 0.0), contact="hands", props=("wall",)),
     Exercise("ex_pull_up", "Pull-Up", "pull", "lats", "bodyweight",
              ("Dead hang", "Pull chest to bar", "Lower controlled"), "pull_up",
-             base_height=1.10, height_delta=0.20, props=("high_bar",)),
+             contact="bar", contact_height=2.12, props=("high_bar",)),
     Exercise("ex_chin_up", "Chin-Up", "pull", "lats", "bodyweight",
              ("Supinated grip", "Pull up", "Full hang"), "chin_up",
-             base_height=1.10, height_delta=0.18, props=("high_bar",)),
+             contact="bar", contact_height=2.12, props=("high_bar",)),
     Exercise("ex_barbell_row", "Barbell Row", "pull", "lats", "barbell",
              ("Hinge forward", "Pull to torso", "Squeeze back"), "barbell_row",
-             root_rotation=(-45.0, 0.0, 0.0), base_height=0.95, height_delta=-0.04),
+             root_rotation=(45.0, 0.0, 0.0)),
     Exercise("ex_dumbbell_row", "Dumbbell Row", "pull", "lats", "dumbbell",
              ("Support on bench", "Pull elbow back", "Lower"), "dumbbell_row",
-             root_rotation=(-30.0, 0.0, 0.0), base_height=0.95, height_delta=-0.02, props=("bench",)),
+             root_rotation=(30.0, 0.0, 0.0), props=("bench",)),
     Exercise("ex_lat_pulldown", "Lat Pulldown", "pull", "lats", "machine",
-             ("Grip wide", "Pull to chest", "Control up"), "lat_pulldown", props=("cable_tower",)),
+             ("Grip wide", "Pull to chest", "Control up"), "lat_pulldown",
+             contact="seat", contact_height=0.48, props=("cable_tower", "bench")),
     Exercise("ex_bicep_curl", "Bicep Curl", "isolation", "biceps", "dumbbell",
              ("Elbows fixed", "Curl up", "Lower slowly"), "bicep_curl"),
     Exercise("ex_tricep_pushdown", "Tricep Pushdown", "isolation", "triceps", "cable",
@@ -668,19 +677,31 @@ EXERCISES: Tuple[Exercise, ...] = (
              ("Pull to face", "External rotate", "Squeeze"), "face_pull", props=("cable_tower",)),
     Exercise("ex_plank", "Plank", "isolation", "core", "bodyweight",
              ("Straight line", "Brace core", "Breathe"), "plank",
-             root_rotation=(90.0, 0.0, 0.0), base_height=0.42, height_delta=-0.02, props=("mat",)),
+             root_rotation=(80.0, 0.0, 0.0), contact="front", props=("mat",)),
     Exercise("ex_hanging_leg_raise", "Hanging Leg Raise", "isolation", "core", "bodyweight",
              ("Hang from bar", "Raise legs", "Control down"), "hanging_leg_raise",
-             base_height=1.05, props=("high_bar",)),
+             contact="bar", contact_height=2.12, props=("high_bar",)),
 )
 
 SPECIAL_ATTACH: Dict[str, Tuple[str, str, Vec3]] = {
-    "back_squat": ("torso", "barbell", (0.0, 0.38, -0.18)),
-    "front_squat": ("torso", "barbell", (0.0, 0.34, 0.18)),
-    "goblet_squat": ("torso", "dumbbell", (0.0, 0.02, 0.26)),
-    "good_morning": ("torso", "barbell", (0.0, 0.48, 0.0)),
+    "back_squat": ("torso", "barbell", (0.0, 0.30, -0.30)),
+    "front_squat": ("torso", "barbell", (0.0, 0.38, 0.20)),
+    "goblet_squat": ("torso", "dumbbell", (0.0, 0.32, 0.34)),
+    "good_morning": ("torso", "barbell", (0.0, 0.45, -0.10)),
     "hip_thrust": ("pelvis", "barbell", (0.0, 0.0, 0.0)),
     "leg_press": ("torso", "none", (0.0, 0.0, 0.0)),
+}
+
+# Bench placement follows the contact point of each pose: a bench sits behind a seated athlete,
+# under a hip thrust's shoulders, and beyond the feet for a one-arm row.
+PROP_TRANSFORMS: Dict[str, Dict[str, Vec3]] = {
+    "bench_press": {"bench": (0.0, 0.45, -0.25)},
+    "dumbbell_bench": {"bench": (0.0, 0.45, -0.25)},
+    "hip_thrust": {"bench": (0.0, 0.45, -1.05)},
+    "bulgarian_split_squat": {"bench": (0.0, 0.45, -1.05)},
+    "dumbbell_row": {"bench": (-0.35, 0.45, 0.65)},
+    "dumbbell_shoulder_press": {"bench": (0.0, 0.45, -0.65)},
+    "lat_pulldown": {"bench": (0.0, 0.45, -0.65)},
 }
 
 HAND_ITEMS: Dict[str, str] = {
@@ -699,10 +720,12 @@ class Plan:
     equipment: str
     target_parts: Tuple[str, ...]
     root_rotation: Euler
-    root_translations: Weights
+    contact: str
+    contact_height: float
     pose_frames: Tuple[Dict[str, Euler], ...]
     props: Tuple[str, ...]
     extras: Dict[str, object]
+    balance_root: bool = False
 
 
 def motion_frames(profile: str, style: str) -> Tuple[Dict[str, Euler], ...]:
@@ -719,7 +742,8 @@ def motion_frames(profile: str, style: str) -> Tuple[Dict[str, Euler], ...]:
 
 
 def profile_plan(profile: str) -> Plan:
-    rotation: Euler = (78.0, 0.0, 0.0) if profile == "horizontal_push" else (0.0, 0.0, 0.0)
+    rotation: Euler = (-78.0, 0.0, 0.0) if profile == "horizontal_push" else (0.0, 0.0, 0.0)
+    contact = "back" if profile == "horizontal_push" else "feet"
     equipment = "barbell" if profile in {"vertical_push", "pull"} else "bodyweight"
     return Plan(
         label=f"exercise_{profile} profile",
@@ -728,7 +752,8 @@ def profile_plan(profile: str) -> Plan:
         equipment=equipment,
         target_parts=PROFILE_TARGETS[profile],
         root_rotation=rotation,
-        root_translations=PROFILE_ROOT_HEIGHTS[profile],
+        contact=contact,
+        contact_height=0.0,
         pose_frames=motion_frames(profile, "profile"),
         props=("high_bar",) if profile == "pull" else (),
         extras={"kinematicProfile": profile.upper(), "variant": "profile_fallback"},
@@ -743,9 +768,8 @@ def exercise_plan(exercise: Exercise) -> Plan:
         equipment=exercise.equipment,
         target_parts=TARGET_PARTS[exercise.primary],
         root_rotation=exercise.root_rotation,
-        root_translations=tuple(
-            exercise.base_height + exercise.height_delta * weight for weight in BELL
-        ),  # type: ignore[arg-type]
+        contact=exercise.contact,
+        contact_height=exercise.contact_height,
         pose_frames=motion_frames(exercise.profile, exercise.style),
         props=exercise.props,
         extras={
@@ -756,6 +780,221 @@ def exercise_plan(exercise: Exercise) -> Plan:
             "kinematicProfile": exercise.profile.upper(),
             "cues": list(exercise.cues),
         },
+        balance_root=exercise.style in {"push_up", "plank"},
+    )
+
+
+# Rig hierarchy used by the grounding pass. Offsets are in the parent joint's local space and
+# match the node offsets authored in build_glb exactly.
+SKELETON: Dict[str, Tuple[str | None, Vec3]] = {
+    "root": (None, (0.0, 0.0, 0.0)),
+    "pelvis": ("root", (0.0, 0.0, 0.0)),
+    "torso": ("pelvis", (0.0, 0.0, 0.0)),
+    "head": ("torso", (0.0, 0.56, 0.0)),
+    "upper_arm_L": ("torso", (-0.22, 0.42, 0.0)),
+    "upper_arm_R": ("torso", (0.22, 0.42, 0.0)),
+    "forearm_L": ("upper_arm_L", (0.0, -0.30, 0.0)),
+    "forearm_R": ("upper_arm_R", (0.0, -0.30, 0.0)),
+    "hand_L": ("forearm_L", (0.0, -0.28, 0.0)),
+    "hand_R": ("forearm_R", (0.0, -0.28, 0.0)),
+    "upper_leg_L": ("pelvis", (-0.12, 0.0, 0.0)),
+    "upper_leg_R": ("pelvis", (0.12, 0.0, 0.0)),
+    "shin_L": ("upper_leg_L", (0.0, -0.42, 0.0)),
+    "shin_R": ("upper_leg_R", (0.0, -0.42, 0.0)),
+    "foot_L": ("shin_L", (0.0, -0.40, 0.04)),
+    "foot_R": ("shin_R", (0.0, -0.40, 0.04)),
+}
+
+FOOT_BOTTOM_CORNERS: Tuple[Vec3, ...] = (
+    (-0.06, -0.035, -0.13),
+    (0.06, -0.035, -0.13),
+    (-0.06, -0.035, 0.13),
+    (0.06, -0.035, 0.13),
+)
+HAND_BOTTOM: Vec3 = (0.0, -0.055, 0.0)
+BACK_PROBES: Tuple[Tuple[str, Vec3], ...] = (
+    ("torso", (0.0, 0.23, -0.17)),
+    ("pelvis", (0.0, 0.0, -0.12)),
+    ("head", (0.0, 0.0, -0.12)),
+)
+SEAT_PROBE: Tuple[str, Vec3] = ("pelvis", (0.0, -0.09, 0.0))
+
+
+def add(a: Vec3, b: Vec3) -> Vec3:
+    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+
+def inverse_quaternion(q: Quat) -> Quat:
+    return (-q[0], -q[1], -q[2], q[3])
+
+
+def rotate_vector(q: Quat, v: Vec3) -> Vec3:
+    x, y, z, w = q
+    vx, vy, vz = v
+    tx = 2.0 * (y * vz - z * vy)
+    ty = 2.0 * (z * vx - x * vz)
+    tz = 2.0 * (x * vy - y * vx)
+    return (
+        vx + w * tx + (y * tz - z * ty),
+        vy + w * ty + (z * tx - x * tz),
+        vz + w * tz + (x * ty - y * tx),
+    )
+
+
+def transformed_point(
+    world_positions: Dict[str, Vec3],
+    world_rotations: Dict[str, Quat],
+    node: str,
+    point: Vec3,
+) -> Vec3:
+    return add(world_positions[node], rotate_vector(world_rotations[node], point))
+
+
+def measure_contact(
+    world_positions: Dict[str, Vec3],
+    world_rotations: Dict[str, Quat],
+    contact: str,
+) -> float:
+    foot_heights = [
+        transformed_point(world_positions, world_rotations, "foot_" + side, corner)[1]
+        for side in ("L", "R")
+        for corner in FOOT_BOTTOM_CORNERS
+    ]
+    hand_heights = [
+        transformed_point(world_positions, world_rotations, "hand_" + side, HAND_BOTTOM)[1]
+        for side in ("L", "R")
+    ]
+    if contact == "feet":
+        return min(foot_heights)
+    if contact == "front":
+        return min(foot_heights + hand_heights)
+    if contact == "hands":
+        return min(hand_heights)
+    if contact == "bar":
+        return min(world_positions["hand_L"][1], world_positions["hand_R"][1])
+    if contact == "back":
+        return min(
+            transformed_point(world_positions, world_rotations, node, point)[1]
+            for node, point in BACK_PROBES
+        )
+    if contact == "seat":
+        return transformed_point(world_positions, world_rotations, *SEAT_PROBE)[1]
+    if contact == "none":
+        return 0.0
+    raise ValueError("unknown contact mode: " + contact)
+
+
+def solve_world(
+    frame: Dict[str, Euler],
+    root_rotation: Euler,
+    flat_feet: bool,
+    root_height: float = 0.0,
+) -> Tuple[Dict[str, Quat], Dict[str, Vec3], Dict[str, Quat]]:
+    local = {name: quaternion_from_euler(frame[name]) for name in JOINT_NAMES}
+    local["head"] = IDENTITY
+    root_q = quaternion_from_euler(root_rotation)
+    world_positions: Dict[str, Vec3] = {}
+    world_rotations: Dict[str, Quat] = {}
+
+    def resolve(name: str) -> None:
+        parent, offset = SKELETON[name]
+        if parent is None:
+            world_positions[name] = (0.0, root_height, 0.0)
+            world_rotations[name] = root_q
+            return
+        resolve(parent)
+        world_positions[name] = add(
+            world_positions[parent],
+            rotate_vector(world_rotations[parent], offset),
+        )
+        if flat_feet and name.startswith("foot_"):
+            local[name] = inverse_quaternion(world_rotations[parent])
+            world_rotations[name] = IDENTITY
+        else:
+            world_rotations[name] = multiply_quaternions(
+                world_rotations[parent],
+                local[name],
+            )
+
+    for joint in SKELETON:
+        resolve(joint)
+    return local, world_positions, world_rotations
+
+
+def balanced_root_rotation(frame: Dict[str, Euler]) -> Euler | None:
+    """Pick the body pitch that puts the hands and toes on the same floor plane.
+
+    Push-ups pivot around the toes: as the elbows bend the shoulders drop, so the torso has to
+    flatten instead of sinking the feet through the stage. A bisection over the X pitch finds
+    the angle where the hand and foot contact heights match.
+    """
+
+    def gap(angle: float) -> float:
+        _, positions, rotations = solve_world(frame, (angle, 0.0, 0.0), flat_feet=False)
+        return measure_contact(positions, rotations, "hands") - measure_contact(
+            positions, rotations, "feet"
+        )
+
+    low, high = 20.0, 88.0
+    if gap(low) < 0.0 or gap(high) > 0.0:
+        return None
+    for _ in range(32):
+        mid = (low + high) * 0.5
+        if gap(mid) > 0.0:
+            low = mid
+        else:
+            high = mid
+    return ((low + high) * 0.5, 0.0, 0.0)
+
+
+def solve_frame(
+    frame: Dict[str, Euler],
+    root_rotation: Euler,
+    contact: str,
+    contact_height: float,
+    balance_root: bool = False,
+) -> Tuple[Dict[str, Quat], float, Euler]:
+    """Turn one authored Euler frame into local quaternions and a grounded root height.
+
+    The rig is solved in root-local space. The lowest authored contact point is then placed on
+    the requested surface, which removes the hand-tuned root heights that made models float.
+    Feet are counter-rotated to stay flat for standing, seated, and bench poses.
+    """
+    if balance_root and contact == "front":
+        balanced = balanced_root_rotation(frame)
+        if balanced is not None:
+            root_rotation = balanced
+    local, world_positions, world_rotations = solve_world(
+        frame,
+        root_rotation,
+        flat_feet=contact in {"feet", "back", "seat"},
+    )
+    contact_y = measure_contact(world_positions, world_rotations, contact)
+    root_height = contact_height - contact_y
+    if not math.isfinite(root_height):
+        raise AssertionError("non-finite grounded root height")
+    if not (-1.0 <= root_height <= 3.0):
+        raise AssertionError(f"grounded root height {root_height:.3f} is outside the sane range")
+    return local, root_height, root_rotation
+
+
+def solve_plan(
+    plan: Plan,
+) -> Tuple[Tuple[Dict[str, Quat], ...], Tuple[float, ...], Tuple[Euler, ...]]:
+    solved = [
+        solve_frame(
+            frame,
+            plan.root_rotation,
+            plan.contact,
+            plan.contact_height,
+            plan.balance_root,
+        )
+        for frame in plan.pose_frames
+    ]
+    return (
+        tuple(item[0] for item in solved),
+        tuple(item[1] for item in solved),
+        tuple(item[2] for item in solved),
     )
 
 
@@ -805,7 +1044,7 @@ def build_glb(plan: Plan, highlight: bool) -> bytes:
         elif key == "upright":
             result = meshes.cylinder("upright", 1.40, 0.04, mat["equipment"], up=True)
         elif key == "bench":
-            result = meshes.box("bench", (0.50, 0.06, 1.00), mat["equipment"])
+            result = meshes.box("bench", (0.50, 0.06, 1.30), mat["equipment"])
         elif key == "incline_bench":
             result = meshes.box("incline_bench", (0.50, 0.06, 1.10), mat["equipment"])
         elif key == "incline_seat":
@@ -852,7 +1091,7 @@ def build_glb(plan: Plan, highlight: bool) -> bytes:
         return len(nodes) - 1
 
     stage = add_node("stage")
-    floor = add_node("floor", "floor")
+    floor = add_node("floor", "floor", (0.0, -0.015, 0.0))
     nodes[stage].setdefault("children", []).append(floor)
 
     for prop in plan.props:
@@ -863,7 +1102,10 @@ def build_glb(plan: Plan, highlight: bool) -> bytes:
             bar = add_node("rack_bar", "bar", (0.0, 1.42, -0.30), side_rotation)
             nodes[stage]["children"].append(bar)
         elif prop == "bench":
-            nodes[stage]["children"].append(add_node("bench", "bench", (0.0, 0.45, 0.18)))
+            bench_translation = PROP_TRANSFORMS.get(plan.style, {}).get(
+                "bench", (0.0, 0.45, -0.65)
+            )
+            nodes[stage]["children"].append(add_node("bench", "bench", bench_translation))
         elif prop == "incline_bench":
             back = add_node("incline_back", "incline_bench", (0.0, 0.62, -0.06), quaternion_from_euler((-38.0, 0.0, 0.0)))
             seat = add_node("incline_seat", "incline_seat", (0.0, 0.48, 0.38))
@@ -882,23 +1124,25 @@ def build_glb(plan: Plan, highlight: bool) -> bytes:
                 nodes[stage]["children"].append(add_node("machine_frame", "machine_frame", (x, 0.75, 0.10)))
             nodes[stage]["children"].extend(
                 [
-                    add_node("machine_seat", "machine_seat", (0.0, 0.50, 0.36)),
-                    add_node("machine_sled", "machine_sled", (0.0, 0.48, -0.12), quaternion_from_euler((-55.0, 0.0, 0.0))),
+                    add_node("machine_seat", "machine_seat", (0.0, 0.50, 0.10)),
+                    add_node("machine_sled", "machine_sled", (0.0, 0.55, 0.62), quaternion_from_euler((-55.0, 0.0, 0.0))),
                 ]
             )
         elif prop == "cable_tower":
             for x in (-0.78, 0.78):
-                nodes[stage]["children"].append(add_node("cable_upright", "cable_upright", (x, 1.10, -0.20)))
-            nodes[stage]["children"].append(add_node("cable_top", "cable_top", (0.0, 2.18, -0.20)))
+                nodes[stage]["children"].append(add_node("cable_upright", "cable_upright", (x, 1.10, 0.30)))
+            nodes[stage]["children"].append(add_node("cable_top", "cable_top", (0.0, 2.18, 0.30)))
             for x in (-0.62, 0.62):
-                nodes[stage]["children"].append(add_node("pulley", "pulley", (x, 2.10, -0.20), side_rotation))
+                nodes[stage]["children"].append(add_node("pulley", "pulley", (x, 2.10, 0.30), side_rotation))
         else:
             raise ValueError("unknown prop: " + prop)
 
+    pose_quaternions, root_heights, root_rotations = solve_plan(plan)
+
     root = add_node(
         "root",
-        translation=(0.0, plan.root_translations[0], 0.0),
-        rotation=quaternion_from_euler(plan.root_rotation),
+        translation=(0.0, root_heights[0], 0.0),
+        rotation=quaternion_from_euler(root_rotations[0]),
         extras=plan.extras,
     )
     pelvis = add_node("pelvis", "pelvis")
@@ -981,19 +1225,31 @@ def build_glb(plan: Plan, highlight: bool) -> bytes:
     samplers: List[dict] = []
     channels: List[dict] = []
 
-    translation_output = buffer.add_translations(
-        [(0.0, height, 0.0) for height in plan.root_translations]
-    )
-    samplers.append({"input": input_accessor, "output": translation_output, "interpolation": "LINEAR"})
-    channels.append({"sampler": 0, "target": {"node": node_index["root"], "path": "translation"}})
-
-    for joint_index, name in enumerate(JOINT_NAMES, start=1):
-        rotations = [
-            quaternion_from_euler(frame[name]) for frame in plan.pose_frames
-        ]
-        output = buffer.add_quaternions(rotations)
+    def add_channel(node_name: str, path: str, output: int) -> None:
         samplers.append({"input": input_accessor, "output": output, "interpolation": "LINEAR"})
-        channels.append({"sampler": joint_index, "target": {"node": node_index[name], "path": "rotation"}})
+        channels.append(
+            {
+                "sampler": len(samplers) - 1,
+                "target": {"node": node_index[node_name], "path": path},
+            }
+        )
+
+    add_channel(
+        "root",
+        "translation",
+        buffer.add_translations([(0.0, height, 0.0) for height in root_heights]),
+    )
+    add_channel(
+        "root",
+        "rotation",
+        buffer.add_quaternions([quaternion_from_euler(rotation) for rotation in root_rotations]),
+    )
+    for name in JOINT_NAMES:
+        add_channel(
+            name,
+            "rotation",
+            buffer.add_quaternions([frame[name] for frame in pose_quaternions]),
+        )
 
     gltf = {
         "asset": {"version": "2.0", "generator": "Hypertrophy local form model generator: " + plan.label},
@@ -1032,8 +1288,27 @@ def validate_glb(data: bytes) -> dict:
     if gltf.get("asset", {}).get("version") != "2.0":
         raise AssertionError("glTF version is not 2.0")
     animations = gltf.get("animations", [])
-    if not any(animation.get("name") == "FormCycle" and animation.get("channels") for animation in animations):
+    animation = next(
+        (item for item in animations if item.get("name") == "FormCycle" and item.get("channels")),
+        None,
+    )
+    if animation is None:
         raise AssertionError("missing FormCycle animation")
+    translation_channels = [
+        channel
+        for channel in animation["channels"]
+        if channel.get("target", {}).get("path") == "translation"
+    ]
+    if len(translation_channels) != 1:
+        raise AssertionError("expected exactly one root translation channel")
+    sampler = animation["samplers"][translation_channels[0]["sampler"]]
+    accessor = gltf["accessors"][sampler["output"]]
+    minimum = accessor.get("min")
+    maximum = accessor.get("max")
+    if minimum is None or maximum is None:
+        raise AssertionError("root translation accessor has no bounds")
+    if minimum[1] < -0.5 or maximum[1] > 3.0:
+        raise AssertionError("root translation is outside the grounded range")
     binary_offset = 20 + json_length
     if binary_offset + 8 > len(data):
         raise AssertionError("missing GLB binary chunk")

@@ -123,6 +123,24 @@ class ExerciseFormAssetResolverTest {
     }
 
     @Test
+    fun dedicatedModelsStayGroundedForTheWholeCycle() {
+        val rootTranslation = Regex(
+            "\"componentType\":5126,\"count\":5,\"type\":\"VEC3\"," +
+                "\"min\":\\[([^\\]]+)\\],\"max\":\\[([^\\]]+)\\]",
+        )
+        ExerciseCatalog.exercises.forEach { exercise ->
+            val file = File(modelsDirectory(), "${exercise.id}.glb")
+            val match = rootTranslation.find(parseGlb(file).json)
+            assertTrue("${file.name} has no bounded root translation", match != null)
+            val minY = match!!.groupValues[1].split(",")[1].toFloat()
+            val maxY = match.groupValues[2].split(",")[1].toFloat()
+            assertTrue("${file.name} sinks the root below the floor: $minY", minY >= -0.05f)
+            assertTrue("${file.name} lifts the root too high: $maxY", maxY <= 2.0f)
+            assertTrue("${file.name} root travel is implausible: $minY..$maxY", maxY - minY <= 1.0f)
+        }
+    }
+
+    @Test
     fun unknownExerciseIdFallsBackToItsProfile() {
         assertEquals(
             "models/exercise_pull.glb",

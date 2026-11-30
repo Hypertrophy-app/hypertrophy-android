@@ -37,7 +37,6 @@ import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.feature.workout.R
 import io.github.sceneview.ModelLoadState
 import io.github.sceneview.SceneView
-import io.github.sceneview.math.Position
 import io.github.sceneview.rememberCameraManipulator
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberModelLoader
@@ -74,7 +73,7 @@ fun ExerciseFormViewer(
     val modelLoader = rememberModelLoader(engine)
     val loadState = key(source, retry) { rememberModelLoadState(modelLoader, source) }
     val cameraManipulator = key(cameraReset) {
-        rememberCameraManipulator(orbitRadius = 3.4f)
+        rememberCameraManipulator(orbitRadius = 2.8f)
     }
     val chipColors = AssistChipDefaults.assistChipColors(
         containerColor = colors.elevated,
@@ -95,9 +94,9 @@ fun ExerciseFormViewer(
                 modelLoader = modelLoader,
                 cameraManipulator = cameraManipulator,
                 isOpaque = false,
-                autoCenterContent = false,
+                autoCenterContent = true,
                 autoFitContent = true,
-                framingPadding = 0.18f,
+                framingPadding = 0.12f,
             ) {
                 if (loadState is ModelLoadState.Ready) {
                     ModelNode(
@@ -105,8 +104,7 @@ fun ExerciseFormViewer(
                         autoAnimate = true,
                         animationLoop = true,
                         animationSpeed = speed,
-                        scaleToUnits = 1.7f,
-                        centerOrigin = Position(0f, -1f, 0f),
+                        scaleToUnits = 1.9f,
                     )
                 }
             }
