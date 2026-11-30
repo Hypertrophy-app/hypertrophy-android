@@ -44,8 +44,12 @@ type AppEnv = { Bindings: Env; Variables: AuthVariables };
 /** D1 accepts at most 100 bound parameters; leave headroom for the user id. */
 const D1_IN_VALUES_LIMIT = 90;
 
-/** Client clocks are tolerated, but a far-future privacy toggle is rejected. */
-const MAX_PRIVACY_FUTURE_SKEW_MS = 5 * 60 * 1000;
+/** Client clocks are tolerated, but far-future timestamps are rejected. */
+const MAX_CLIENT_FUTURE_SKEW_MS = 5 * 60 * 1000;
+
+function isFarFuture(timestamp: number, now: number): boolean {
+  return timestamp > now + MAX_CLIENT_FUTURE_SKEW_MS;
+}
 
 function chunkValues<T>(values: T[], size = D1_IN_VALUES_LIMIT): T[][] {
   const chunks: T[][] = [];
@@ -249,7 +253,7 @@ apiRoutes.post("/sync", async (c) => {
         continue;
       }
       const updatedAt = parsed.data.updatedAt ?? entry.createdAt;
-      if (updatedAt > now + MAX_PRIVACY_FUTURE_SKEW_MS) {
+      if (isFarFuture(updatedAt, now)) {
         failed.push({ id: entry.id, error: "future_privacy_timestamp" });
         continue;
       }
@@ -274,11 +278,19 @@ apiRoutes.post("/sync", async (c) => {
         failed.push({ id: entry.id, error: "invalid_challenge_progress_payload" });
         continue;
       }
+      if (isFarFuture(parsed.data.updatedAt, now)) {
+        failed.push({ id: entry.id, error: "future_progress_timestamp" });
+        continue;
+      }
       parsedProgress.set(entry.id, parsed.data);
     } else if (entry.entityType === "health_summary") {
       const parsed = healthSummarySchema.safeParse(entry.payload);
       if (!parsed.success) {
         failed.push({ id: entry.id, error: "invalid_health_summary_payload" });
+        continue;
+      }
+      if (isFarFuture(parsed.data.updatedAt, now)) {
+        failed.push({ id: entry.id, error: "future_health_timestamp" });
         continue;
       }
       parsedHealth.set(entry.id, parsed.data);
