@@ -20,6 +20,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -48,9 +49,16 @@ class SyncRepository @Inject constructor(
             )
         }
         val body = JSONObject().put("entries", entries).toString()
+        // A batch is a single unit of work; using the first row's id made retries look like a
+        // duplicate of that row even after a partial success.
+        val batchKey = (userId + ":" + pending.map { it.id }.sorted().joinToString(","))
+            .toByteArray(Charsets.UTF_8)
+        val idempotencyKey = MessageDigest.getInstance("SHA-256")
+            .digest(batchKey)
+            .joinToString("") { "%02x".format(it) }
 
         val response = httpClient.post("${HypertrophyApi.BASE_URL}/api/sync") {
-            header("X-Idempotency-Key", pending.first().id)
+            header("X-Idempotency-Key", idempotencyKey)
             setBody(TextContent(body, ContentType.Application.Json))
         }
 
@@ -114,13 +122,12 @@ class SyncRepository @Inject constructor(
             timestampOf = { it.updatedAt },
         )
 
-        if (sessionWinners.isNotEmpty()) workoutDao.upsertSessions(sessionWinners)
-        if (progressWinners.isNotEmpty()) workoutDao.upsertChallengeProgress(progressWinners)
-        if (healthWinners.isNotEmpty()) workoutDao.upsertHealthSummaries(healthWinners)
-
         val nextCursor = maxOf(cursor, snapshot.pulledAt)
-        workoutDao.upsertSyncState(
-            SyncStateEntity(
+        workoutDao.mergePull(
+            sessions = sessionWinners,
+            progress = progressWinners,
+            health = healthWinners,
+            state = SyncStateEntity(
                 userId = userId,
                 lastPullAt = nextCursor,
                 updatedAt = System.currentTimeMillis(),

@@ -17,6 +17,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import java.security.MessageDigest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -105,9 +106,12 @@ private class FakeWorkoutDao(
     override suspend fun pendingOutboxForUser(
         userId: String,
         limit: Int,
+        maxAttempts: Int,
     ): List<SyncOutboxEntity> =
-        outbox.filter { it.userId == userId && it.syncedAt == null }
-            .sortedBy { it.createdAt }
+        outbox.filter {
+            it.userId == userId && it.syncedAt == null && it.attempts < maxAttempts
+        }
+            .sortedWith(compareBy({ it.attempts }, { it.createdAt }))
             .take(limit)
 
     override suspend fun markSynced(id: String, syncedAt: Long) {
@@ -160,6 +164,18 @@ private class FakeWorkoutDao(
 
     override suspend fun healthSummariesForUser(userId: String): List<HealthSummaryEntity> =
         health.filter { it.userId == userId }
+
+    override suspend fun mergePull(
+        sessions: List<WorkoutSessionEntity>,
+        progress: List<ChallengeProgressEntity>,
+        health: List<HealthSummaryEntity>,
+        state: SyncStateEntity,
+    ) {
+        if (sessions.isNotEmpty()) upsertSessions(sessions)
+        if (progress.isNotEmpty()) upsertChallengeProgress(progress)
+        if (health.isNotEmpty()) upsertHealthSummaries(health)
+        upsertSyncState(state)
+    }
 }
 
 private fun entry(
@@ -299,6 +315,27 @@ class SyncRepositoryTest {
     }
 
     @Test
+    fun exhaustedRowsDoNotStarveHealthySyncRows() = runBlocking {
+        val poison = entry("poison", 1L).copy(attempts = 8)
+        val healthy = entry("healthy", 2L)
+        val dao = FakeWorkoutDao(listOf(poison, healthy))
+        var body: JSONObject? = null
+        val repo = repository(
+            dao,
+            responseBody = """{"synced":["healthy"],"failed":[]}""",
+            onRequest = { request -> body = JSONObject((request.body as io.ktor.http.content.TextContent).text) },
+        )
+
+        assertEquals(1, repo.syncPending("user-1"))
+
+        val ids = body!!.getJSONArray("entries").let { array ->
+            (0 until array.length()).map { array.getJSONObject(it).getString("id") }
+        }
+        assertEquals(listOf("healthy"), ids)
+        assertEquals(8, dao.outbox.first { it.id == "poison" }.attempts)
+    }
+
+    @Test
     fun payloadIsSentAsJsonObjectNotString() = runBlocking {
         val payload = """{"id":"11111111-2222-3333-4444-555555555555","title":"Back Squat","startedAt":1,"endedAt":2,"sets":[{"exerciseId":"ex_back_squat","setIndex":0,"reps":8,"weightKg":100.0}]}"""
         val dao = FakeWorkoutDao(listOf(entry("a", 1L, payload)))
@@ -318,13 +355,17 @@ class SyncRepositoryTest {
     }
 
     @Test
-    fun idempotencyKeyIsFirstPendingEntryId() = runBlocking {
+    fun idempotencyKeyDescribesTheWholeBatch() = runBlocking {
         val dao = FakeWorkoutDao(listOf(entry("first", 1L), entry("second", 2L)))
         var key: String? = null
         val repo = repository(dao, onRequest = { request -> key = request.headers["X-Idempotency-Key"] })
 
         repo.syncPending("user-1")
-        assertEquals("first", key)
+
+        val expected = MessageDigest.getInstance("SHA-256")
+            .digest("user-1:first,second".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(expected, key)
     }
 
     @Test

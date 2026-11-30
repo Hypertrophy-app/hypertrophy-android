@@ -128,11 +128,19 @@ interface WorkoutDao {
         enqueueOutbox(outboxEntry)
     }
 
+    /**
+     * Older pending rows are retried first, but a permanently rejected row cannot consume the
+     * whole batch on every run. After the attempt cap it stops blocking healthy sync traffic.
+     */
     @Query(
         "SELECT * FROM sync_outbox WHERE user_id = :userId AND synced_at IS NULL " +
-            "ORDER BY created_at ASC LIMIT :limit",
+            "AND attempts < :maxAttempts ORDER BY attempts ASC, created_at ASC LIMIT :limit",
     )
-    suspend fun pendingOutboxForUser(userId: String, limit: Int = 50): List<SyncOutboxEntity>
+    suspend fun pendingOutboxForUser(
+        userId: String,
+        limit: Int = 50,
+        maxAttempts: Int = 8,
+    ): List<SyncOutboxEntity>
 
     @Query("UPDATE sync_outbox SET synced_at = :syncedAt, attempts = attempts + 1 WHERE id = :id")
     suspend fun markSynced(id: String, syncedAt: Long)
@@ -170,4 +178,18 @@ interface WorkoutDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSessions(rows: List<WorkoutSessionEntity>)
+
+    /** Pulled rows and the durable cursor must commit together or not at all. */
+    @Transaction
+    suspend fun mergePull(
+        sessions: List<WorkoutSessionEntity>,
+        progress: List<ChallengeProgressEntity>,
+        health: List<HealthSummaryEntity>,
+        state: SyncStateEntity,
+    ) {
+        if (sessions.isNotEmpty()) upsertSessions(sessions)
+        if (progress.isNotEmpty()) upsertChallengeProgress(progress)
+        if (health.isNotEmpty()) upsertHealthSummaries(health)
+        upsertSyncState(state)
+    }
 }
