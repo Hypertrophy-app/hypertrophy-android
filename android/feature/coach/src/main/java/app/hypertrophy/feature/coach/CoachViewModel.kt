@@ -933,6 +933,20 @@ class CoachViewModel @Inject constructor(
             topWeightKg = set.weightKg,
             estimated1Rm = PersonalRecordMath.estimateOneRepMax(set.weightKg, reps),
         )
+        if (isPr) {
+            personalRecordCache[active.exerciseId] = RecordCacheEntry(
+                PersonalRecordMath.merge(
+                    previous = previous,
+                    userId = userId,
+                    exerciseId = active.exerciseId,
+                    topWeightKg = set.weightKg,
+                    topReps = reps,
+                    estimated1Rm = PersonalRecordMath.estimateOneRepMax(set.weightKg, reps),
+                    achievedAtMillis = System.currentTimeMillis(),
+                    newId = UUID.randomUUID().toString(),
+                ),
+            )
+        }
         _state.update {
             it.copy(
                 sets = completedForExercise,
