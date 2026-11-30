@@ -57,7 +57,7 @@ fun ExerciseDetailSheet(
                     exercise.kinematicProfileType.replace('_', ' '),
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.emberOrange,
+                color = colors.textEmber,
             )
             Text(
                 text = stringResource(R.string.planner_difficulty, exercise.difficulty.replace('_', ' ')),

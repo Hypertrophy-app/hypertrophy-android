@@ -120,7 +120,7 @@ fun AuthGateScreen(
                     } else {
                         "New here? Create an account"
                     },
-                    color = colors.emberOrange,
+                    color = colors.textEmber,
                 )
             }
         } else {
@@ -161,7 +161,7 @@ fun AuthGateScreen(
                 enabled = !busy,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Resend code", color = colors.emberOrange)
+                Text("Resend code", color = colors.textEmber)
             }
             TextButton(
                 onClick = onEditEmail,
@@ -204,7 +204,7 @@ fun AuthGateScreen(
             Text(
                 text = message,
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.emberOrange,
+                color = colors.textEmber,
             )
         }
 

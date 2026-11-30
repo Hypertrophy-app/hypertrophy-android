@@ -255,7 +255,7 @@ fun CoachScreen(
                 Text(
                     text = notice,
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.solarGold,
+                    color = colors.textGold,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
@@ -373,7 +373,7 @@ private fun CameraLensToggle(
             Text(
                 text = stringResource(R.string.coach_camera_flip_short),
                 style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 12.sp),
-                color = colors.solarGold,
+                color = colors.textGold,
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -427,7 +427,7 @@ private fun CoachTopBar(
                     append(state.targetSets)
                 },
                 style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 16.sp),
-                color = colors.solarGold,
+                color = colors.textGold,
             )
             Spacer(modifier = Modifier.width(16.dp))
             Text(
@@ -621,7 +621,7 @@ private fun CameraAimBanner(aim: CameraAim) {
             Text(
                 text = "${aim.progressPercent}%",
                 style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 16.sp),
-                color = colors.solarGold,
+                color = colors.textGold,
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -713,7 +713,7 @@ private fun CoachHud(
             Text(
                 text = if (expanded) "HIDE" else "SHOW",
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.solarGold,
+                color = colors.textGold,
             )
         }
 
@@ -922,7 +922,7 @@ private fun TeammateTicker() {
                     if (teammate.isPr) append(" PR")
                 },
                 style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                color = if (teammate.isPr) colors.solarGold else colors.textPrimary,
+                color = if (teammate.isPr) colors.textGold else colors.textPrimary,
             )
         }
     }
@@ -952,7 +952,7 @@ private fun TempoBars(phase: RepPhase, tempoLabel: String, target: TempoTarget) 
             Text(
                 text = tempoLabel,
                 style = PhoenixMonoTextStyle.copy(fontSize = 16.sp, lineHeight = 18.sp),
-                color = colors.solarGold,
+                color = colors.textGold,
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -1167,7 +1167,7 @@ private fun MusicChip(
             Text(
                 text = "ENABLE",
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.solarGold,
+                color = colors.textGold,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
@@ -1195,7 +1195,7 @@ private fun MusicChip(
             Text(
                 text = if (music.isPlaying) "PAUSE" else "PLAY",
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.solarGold,
+                color = colors.textGold,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
@@ -1239,7 +1239,7 @@ private fun RestOverlay(
         Text(
             text = "REST",
             style = MaterialTheme.typography.titleSmall,
-            color = colors.emberOrange,
+            color = colors.textEmber,
         )
         Text(
             text = "Set ${state.sets + 1} up next",
@@ -1373,7 +1373,7 @@ private fun RecapOverlay(
         Text(
             text = "SESSION RECAP",
             style = MaterialTheme.typography.titleSmall,
-            color = colors.emberOrange,
+            color = colors.textEmber,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -1418,7 +1418,7 @@ private fun RecapOverlay(
             Text(
                 text = "COACH INSIGHTS",
                 style = MaterialTheme.typography.titleSmall,
-                color = colors.emberOrange,
+                color = colors.textEmber,
             )
             Spacer(modifier = Modifier.height(8.dp))
             recap.insights.forEach { insight ->
@@ -1489,7 +1489,7 @@ private fun RecapStat(label: String, value: String, modifier: Modifier = Modifie
         Text(
             text = value,
             style = PhoenixMonoTextStyle.copy(fontSize = 32.sp, lineHeight = 34.sp),
-            color = colors.solarGold,
+            color = colors.textGold,
         )
     }
 }

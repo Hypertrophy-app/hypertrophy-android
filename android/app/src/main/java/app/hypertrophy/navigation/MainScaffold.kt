@@ -219,7 +219,7 @@ private fun RestTimerHud(
                 Text(
                     text = label,
                     style = PhoenixMonoTextStyle,
-                    color = colors.solarGold,
+                    color = colors.textGold,
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 TextButton(

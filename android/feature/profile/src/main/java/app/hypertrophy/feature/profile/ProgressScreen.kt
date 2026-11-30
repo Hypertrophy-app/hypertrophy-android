@@ -74,7 +74,7 @@ fun ProgressScreen(
                 onClick = onBack,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text(stringResource(R.string.progress_back), color = colors.solarGold)
+                Text(stringResource(R.string.progress_back), color = colors.textGold)
             }
             Text(
                 text = stringResource(R.string.progress_title),
@@ -203,7 +203,7 @@ private fun ReportCard(report: ProgressReport) {
                         exercise.bestEstimated1RmKg,
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.emberOrange,
+                    color = colors.textEmber,
                 )
             }
         }
@@ -363,7 +363,7 @@ private fun AchievementsCard(badges: List<BadgeState>) {
                 Text(
                     text = stringResource(R.string.progress_badge_item, badge.definition.title),
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.solarGold,
+                    color = colors.textGold,
                 )
             }
         }
@@ -382,7 +382,7 @@ private fun HistoryEntryCard(entry: HistoryEntry) {
             Text(
                 text = formatDate(entry.createdAtMillis),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.emberOrange,
+                color = colors.textEmber,
             )
             Text(
                 text = entry.title,

@@ -84,7 +84,7 @@ fun GamificationScreen(
                 onClick = onBack,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text(text = stringResource(R.string.gamification_back), color = colors.solarGold)
+                Text(text = stringResource(R.string.gamification_back), color = colors.textGold)
             }
             Text(
                 text = stringResource(R.string.gamification_title),
@@ -98,7 +98,7 @@ fun GamificationScreen(
             ) {
                 Text(
                     text = stringResource(R.string.gamification_refresh),
-                    color = colors.solarGold,
+                    color = colors.textGold,
                 )
             }
         }
@@ -111,7 +111,7 @@ fun GamificationScreen(
             Text(
                 text = stringResource(R.string.gamification_refresh),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.emberOrange,
+                color = colors.textEmber,
             )
         }
         state.error?.let { message ->
@@ -193,7 +193,7 @@ fun GamificationScreen(
                         )
                         LinearProgressIndicator(
                             progress = { goal.progressFraction },
-                            color = colors.solarGold,
+                            color = colors.textGold,
                             trackColor = colors.elevated,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -224,7 +224,7 @@ fun GamificationScreen(
                         Text(
                             text = battleStatusLabel(battle.status),
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.emberOrange,
+                            color = colors.textEmber,
                         )
                         battle.winnerId?.let { winnerId ->
                             val winnerName = when (winnerId) {
@@ -235,7 +235,7 @@ fun GamificationScreen(
                             Text(
                                 text = stringResource(R.string.gamification_battle_winner, winnerName),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.solarGold,
+                                color = colors.textGold,
                             )
                         }
                     }
@@ -339,7 +339,7 @@ private fun GamificationCreationCard(
                     R.string.gamification_metric_label,
                     metricLabel(metrics[metricIndex]),
                 ),
-                color = colors.emberOrange,
+                color = colors.textEmber,
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -417,7 +417,7 @@ private fun CreationKindButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) colors.solarGold else colors.textSecondary,
+            color = if (selected) colors.textGold else colors.textSecondary,
         )
     }
 }

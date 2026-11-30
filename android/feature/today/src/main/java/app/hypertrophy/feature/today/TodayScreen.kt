@@ -114,7 +114,7 @@ fun TodayScreen(
                 Text(
                     text = "${state.streakDays}",
                     style = MaterialTheme.typography.headlineLarge.copy(fontSize = 26.sp, lineHeight = 28.sp),
-                    color = colors.solarGold,
+                    color = colors.textGold,
                 )
                 Text(
                     text = "day streak",
@@ -159,7 +159,7 @@ fun TodayScreen(
             ) {
                 Text(
                     text = if (customizing) "Done customizing" else "Customize cards",
-                    color = colors.solarGold,
+                    color = colors.textGold,
                 )
             }
             if (layout.collapsed.isNotEmpty()) {
@@ -185,7 +185,7 @@ fun TodayScreen(
             onClick = onOpenQuickWorkout,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text("Start quick workout", color = colors.solarGold)
+            Text("Start quick workout", color = colors.textGold)
         }
     }
 }
@@ -230,7 +230,7 @@ private fun TodayCardShell(
             Text(
                 text = if (collapsed) "SHOW" else "HIDE",
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.solarGold,
+                color = colors.textGold,
             )
         }
         if (!collapsed) {
@@ -268,7 +268,7 @@ private fun PlanCard(
             onClick = onOpenQuickWorkout,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text("Start quick workout", color = colors.solarGold)
+            Text("Start quick workout", color = colors.textGold)
         }
     } else {
         state.scheduled.forEach { scheduled ->
@@ -317,21 +317,21 @@ private fun ScheduleRow(
                     else -> "Training day"
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = if (scheduled.isCompleted) colors.solarGold else colors.textSecondary,
+                color = if (scheduled.isCompleted) colors.textGold else colors.textSecondary,
             )
         }
         if (scheduled.isRestDay || scheduled.isCompleted) {
             Text(
                 text = if (scheduled.isCompleted) "DONE" else "REST",
                 style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 13.sp),
-                color = if (scheduled.isCompleted) colors.solarGold else colors.textSecondary,
+                color = if (scheduled.isCompleted) colors.textGold else colors.textSecondary,
             )
         } else {
             TextButton(
                 onClick = { onStartWorkout(scheduled.id) },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Start", color = colors.solarGold)
+                Text("Start", color = colors.textGold)
             }
         }
     }
@@ -371,7 +371,7 @@ private fun SquadTickerCard(progress: Map<String, TeammateSetProgress>) {
                 if (set.isPr) append(" PR")
             },
             style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 20.sp),
-            color = if (set.isPr) colors.solarGold else colors.textPrimary,
+            color = if (set.isPr) colors.textGold else colors.textPrimary,
         )
     }
 }
@@ -472,7 +472,7 @@ private fun ConsistencyStrip(
             val col = index / rows
             val row = index % rows
             drawRect(
-                color = colors.solarGold.copy(alpha = alpha),
+                color = colors.textGold.copy(alpha = alpha),
                 topLeft = Offset(
                     x = gap + col * (cell + gap),
                     y = gap + row * (cell + gap),

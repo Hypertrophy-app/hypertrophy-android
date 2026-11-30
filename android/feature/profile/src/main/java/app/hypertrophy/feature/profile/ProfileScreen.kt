@@ -146,7 +146,7 @@ fun ProfileScreen(
                 onClick = onSignOut,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Sign out", color = colors.solarGold)
+                Text("Sign out", color = colors.textGold)
             }
         }
 
@@ -247,7 +247,7 @@ private fun ProfileHeader(state: ProfileUiState) {
             Text(
                 text = initials(state.displayName),
                 style = PhoenixMonoTextStyle.copy(fontSize = 20.sp, lineHeight = 22.sp),
-                color = colors.solarGold,
+                color = colors.textGold,
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -629,7 +629,7 @@ private fun PrTrophyWall(records: List<PersonalRecordWithExercise>) {
                     Text(
                         text = "~${formatKg(record.record.estimated1rm)} kg",
                         style = PhoenixMonoTextStyle.copy(fontSize = 16.sp, lineHeight = 18.sp),
-                        color = colors.solarGold,
+                        color = colors.textGold,
                     )
                     Text(
                         text = ProfileInsights.formatDate(record.record.achievedAt),
@@ -668,7 +668,7 @@ private fun ProgressionSection(
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
                     .background(
-                        color = if (isSelected) colors.solarGold else colors.elevated,
+                        color = if (isSelected) colors.textGold else colors.elevated,
                         shape = RoundedCornerShape(50),
                     )
                     .clickable(onClickLabel = "Select ${option.name}") {
@@ -694,7 +694,7 @@ private fun ProgressionSection(
         Text(
             text = selected?.let { "best ~${formatKg(it.bestEstimated1RmKg)} kg" }.orEmpty(),
             style = PhoenixMonoTextStyle.copy(fontSize = 13.sp, lineHeight = 15.sp),
-            color = colors.solarGold,
+            color = colors.textGold,
         )
     }
 
@@ -774,12 +774,12 @@ private fun ProgressionChart(points: List<ProgressionPoint>, modifier: Modifier 
         }
         drawPath(
             path = path,
-            color = colors.solarGold,
+            color = colors.textGold,
             style = Stroke(width = 3f, cap = StrokeCap.Round),
         )
         points.forEachIndexed { index, point ->
             drawCircle(
-                color = colors.solarGold,
+                color = colors.textGold,
                 radius = 4f,
                 center = Offset(xAt(index), yAt(point.estimated1RmKg)),
             )
@@ -831,12 +831,12 @@ private fun BadgeCard(badge: BadgeState, modifier: Modifier = Modifier) {
             Text(
                 text = badge.definition.title,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (unlocked) colors.solarGold else colors.textPrimary,
+                color = if (unlocked) colors.textGold else colors.textPrimary,
             )
             Text(
                 text = badge.progressLabel,
                 style = PhoenixMonoTextStyle.copy(fontSize = 9.sp, lineHeight = 11.sp),
-                color = if (unlocked) colors.solarGold else colors.textSecondary,
+                color = if (unlocked) colors.textGold else colors.textSecondary,
             )
         }
         Text(
@@ -857,7 +857,7 @@ private fun BadgeCard(badge: BadgeState, modifier: Modifier = Modifier) {
                     .fillMaxWidth(fraction)
                     .fillMaxHeight()
                     .background(
-                        color = if (unlocked) colors.solarGold else colors.emberOrange,
+                        color = if (unlocked) colors.textGold else colors.textEmber,
                         shape = RoundedCornerShape(2.dp),
                     ),
             )
@@ -902,7 +902,7 @@ private fun HealthConnectCard(
             Text(
                 text = message,
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.solarGold,
+                color = colors.textGold,
             )
         }
         if (state.healthConnectAvailable) {
@@ -912,7 +912,7 @@ private fun HealthConnectCard(
                         onClick = onRequestHealthPermissions,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("Grant permission", color = colors.solarGold)
+                        Text("Grant permission", color = colors.textGold)
                     }
                 } else {
                     TextButton(
@@ -922,7 +922,7 @@ private fun HealthConnectCard(
                     ) {
                         Text(
                             text = if (state.healthBusy) "Exporting..." else "Export sessions",
-                            color = if (state.healthBusy) colors.textSecondary else colors.solarGold,
+                            color = if (state.healthBusy) colors.textSecondary else colors.textGold,
                         )
                     }
                     TextButton(
@@ -932,7 +932,7 @@ private fun HealthConnectCard(
                     ) {
                         Text(
                             text = stringResource(R.string.profile_health_refresh),
-                            color = if (state.healthBusy) colors.textSecondary else colors.emberOrange,
+                            color = if (state.healthBusy) colors.textSecondary else colors.textEmber,
                         )
                     }
                 }

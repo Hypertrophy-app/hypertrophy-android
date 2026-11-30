@@ -116,7 +116,7 @@ fun ExerciseFormViewer(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .padding(16.dp),
-                        color = colors.emberOrange,
+                        color = colors.textEmber,
                     )
                 }
 

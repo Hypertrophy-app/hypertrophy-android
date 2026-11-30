@@ -59,7 +59,7 @@ fun HomeScreen(
         Text(
             text = stringResource(R.string.home_eyebrow),
             style = MaterialTheme.typography.labelMedium,
-            color = colors.emberOrange,
+            color = colors.textEmber,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -102,7 +102,7 @@ fun HomeScreen(
                 Text(
                     text = stringResource(R.string.home_streak_goal, STREAK_GOAL_DAYS),
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.solarGold,
+                    color = colors.textGold,
                 )
             }
         }

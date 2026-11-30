@@ -19,6 +19,10 @@ data class PhoenixColors(
     val onCrimson: Color,
     /** Readable foreground for solar gold surfaces in both themes. */
     val onGold: Color,
+    /** Readable ember foreground on canvas and surfaces. */
+    val textEmber: Color,
+    /** Readable gold foreground on canvas and surfaces. */
+    val textGold: Color,
     /** Scrim behind skeleton strokes drawn over the camera preview. */
     val overlayShadow: Color,
     val isDark: Boolean,
@@ -37,6 +41,8 @@ val DarkPhoenixColors = PhoenixColors(
     formErrorCrimson = Color(0xFFFF2A4B),
     onCrimson = Color(0xFFFFFFFF),
     onGold = Color(0xFF111114),
+    textEmber = Color(0xFFFF6B1A),
+    textGold = Color(0xFFFFB800),
     overlayShadow = Color(0x73000000),
     isDark = true,
 )
@@ -54,6 +60,8 @@ val LightPhoenixColors = PhoenixColors(
     formErrorCrimson = Color(0xFFFF2A4B),
     onCrimson = Color(0xFFFFFFFF),
     onGold = Color(0xFF111114),
+    textEmber = Color(0xFFA33A00),
+    textGold = Color(0xFF7A5000),
     overlayShadow = Color(0x73000000),
     isDark = false,
 )

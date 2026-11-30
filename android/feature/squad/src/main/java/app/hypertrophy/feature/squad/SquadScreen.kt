@@ -191,7 +191,7 @@ fun SquadScreen(
                 onClick = onRefresh,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text(stringResource(R.string.squad_refresh), color = colors.solarGold)
+                Text(stringResource(R.string.squad_refresh), color = colors.textGold)
             }
         }
         Text(
@@ -252,7 +252,7 @@ fun SquadScreen(
         state.notice?.let { message ->
             Text(
                 text = message,
-                color = colors.solarGold,
+                color = colors.textGold,
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -352,7 +352,7 @@ fun SquadScreen(
                     Text(
                         text = stringResource(R.string.squad_feed_unread, state.unreadCount),
                         style = MaterialTheme.typography.labelMedium,
-                        color = colors.solarGold,
+                        color = colors.textGold,
                     )
                     TextButton(
                         onClick = onMarkFeedRead,
@@ -360,7 +360,7 @@ fun SquadScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.squad_feed_mark_read),
-                            color = colors.solarGold,
+                            color = colors.textGold,
                         )
                     }
                 }
@@ -457,7 +457,7 @@ private fun SquadRow(
                 Text(
                     text = stringResource(R.string.squad_connected),
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.solarGold,
+                    color = colors.textGold,
                 )
             }
         }
@@ -470,7 +470,7 @@ private fun SquadRow(
                     text = stringResource(
                         if (selected) R.string.squad_connected else R.string.squad_select,
                     ),
-                    color = colors.solarGold,
+                    color = colors.textGold,
                 )
             }
             TextButton(
@@ -520,7 +520,7 @@ private fun NotificationCard(
             Text(
                 text = stringResource(R.string.squad_notifications_enabled),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.solarGold,
+                color = colors.textGold,
             )
         } else {
             GoldButton(
@@ -573,7 +573,7 @@ private fun PrivacyCard(
                 if (stealthMode) R.string.squad_stealth_on else R.string.squad_stealth_off,
             ),
             style = MaterialTheme.typography.labelMedium,
-            color = if (stealthMode) colors.solarGold else colors.textSecondary,
+            color = if (stealthMode) colors.textGold else colors.textSecondary,
         )
     }
 }
@@ -629,7 +629,7 @@ private fun HostLobbyCard(
                 )
             },
             style = MaterialTheme.typography.titleSmall,
-            color = if (session.isHost) colors.solarGold else colors.textSecondary,
+            color = if (session.isHost) colors.textGold else colors.textSecondary,
         )
         if (editable) {
             Text(
@@ -703,7 +703,7 @@ private fun HostLobbyCard(
                             ) {
                                 Text(
                                     text = stringResource(R.string.squad_host_move_up),
-                                    color = colors.solarGold,
+                                    color = colors.textGold,
                                 )
                             }
                             TextButton(
@@ -715,7 +715,7 @@ private fun HostLobbyCard(
                             ) {
                                 Text(
                                     text = stringResource(R.string.squad_host_move_down),
-                                    color = colors.solarGold,
+                                    color = colors.textGold,
                                 )
                             }
                         }
@@ -737,7 +737,7 @@ private fun HostLobbyCard(
                             ) {
                                 Text(
                                     text = stringResource(R.string.squad_host_break_less),
-                                    color = colors.emberOrange,
+                                    color = colors.textEmber,
                                 )
                             }
                             Text(
@@ -762,7 +762,7 @@ private fun HostLobbyCard(
                             ) {
                                 Text(
                                     text = stringResource(R.string.squad_host_break_more),
-                                    color = colors.emberOrange,
+                                    color = colors.textEmber,
                                 )
                             }
                         }
@@ -792,7 +792,7 @@ private fun HostLobbyCard(
                         timeFormat.format(Date(startedAt)),
                     ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.solarGold,
+                    color = colors.textGold,
                 )
                 GoldButton(
                     label = stringResource(R.string.squad_host_open),
@@ -939,7 +939,7 @@ private fun InvitationCard(
         Text(
             text = invitationStatusLabel(invitation),
             style = MaterialTheme.typography.labelMedium,
-            color = if (pending) colors.solarGold else colors.textSecondary,
+            color = if (pending) colors.textGold else colors.textSecondary,
         )
         when {
             incoming && pending -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1020,7 +1020,7 @@ private fun InviteMemberCard(
                 ) {
                     Text(
                         text = stringResource(R.string.squad_invite_button),
-                        color = colors.solarGold,
+                        color = colors.textGold,
                     )
                 }
             }
@@ -1051,7 +1051,7 @@ private fun ActivityCard(
                 Text(
                     text = stringResource(R.string.squad_feed_new),
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.solarGold,
+                    color = colors.textGold,
                     modifier = Modifier.semantics {
                         contentDescription = unreadDescription
                     },
@@ -1095,12 +1095,12 @@ private fun ChatBubble(message: SquadChatMessage, timeFormat: SimpleDateFormat) 
                 "${message.userId}  ${timeFormat.format(Date(message.createdAtMillis))}"
             },
             style = PhoenixMonoTextStyle.copy(fontSize = 9.sp, lineHeight = 11.sp),
-            color = if (message.isSystem) colors.solarGold else colors.textSecondary,
+            color = if (message.isSystem) colors.textGold else colors.textSecondary,
         )
         Text(
             text = message.body,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (message.isSystem) colors.solarGold else colors.textPrimary,
+            color = if (message.isSystem) colors.textGold else colors.textPrimary,
         )
     }
 }
