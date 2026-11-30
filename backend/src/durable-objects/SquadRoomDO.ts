@@ -84,6 +84,16 @@ export class SquadRoomDO extends DurableObject<Env> {
     }
   }
 
+  /** D1 owns privacy; a socket frame may only refresh an already-synced change. */
+  private async authoritativeStealth(userId: string): Promise<boolean> {
+    const row = await this.env.DB.prepare(
+      "SELECT privacy_stealth_mode FROM users WHERE id = ?",
+    )
+      .bind(userId)
+      .first<{ privacy_stealth_mode: number | boolean | null }>();
+    return row?.privacy_stealth_mode === 1 || row?.privacy_stealth_mode === true;
+  }
+
   private broadcast(payload: unknown, exclude?: WebSocket): void {
     const text = JSON.stringify(payload);
     for (const socket of this.ctx.getWebSockets()) {
@@ -458,12 +468,16 @@ export class SquadRoomDO extends DurableObject<Env> {
           socket.send(JSON.stringify({ type: "error", error: "invalid_privacy" }));
           return;
         }
-        attachment.stealth = parsed.enabled;
+        const authoritative = await this.authoritativeStealth(attachment.userId);
+        if (authoritative !== parsed.enabled) {
+          socket.send(JSON.stringify({ type: "error", error: "privacy_out_of_sync" }));
+        }
+        attachment.stealth = authoritative;
         socket.serializeAttachment(attachment);
         this.broadcast({
           type: "PRESENCE_UPDATE",
           userId: attachment.userId,
-          status: parsed.enabled ? "IDLE" : attachment.presence,
+          status: visiblePresence(attachment.presence, authoritative) as PresencePayload["status"],
           at: now,
         } satisfies PresencePayload);
         break;
