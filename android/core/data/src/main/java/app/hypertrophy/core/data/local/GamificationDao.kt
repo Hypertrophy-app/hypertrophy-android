@@ -87,8 +87,17 @@ interface GamificationDao {
     @Query("DELETE FROM challenge_progress WHERE challenge_id IN (SELECT id FROM challenges WHERE squad_id = :squadId)")
     suspend fun clearChallengeProgressForSquad(squadId: String)
 
+    @Query("DELETE FROM challenges WHERE squad_id = :squadId")
+    suspend fun clearChallengesForSquad(squadId: String)
+
     @Query("DELETE FROM group_goal_progress WHERE goal_id IN (SELECT id FROM group_goals WHERE squad_id = :squadId)")
     suspend fun clearGoalProgressForSquad(squadId: String)
+
+    @Query("DELETE FROM group_goals WHERE squad_id = :squadId")
+    suspend fun clearGoalsForSquad(squadId: String)
+
+    @Query("DELETE FROM battles WHERE squad_id = :squadId")
+    suspend fun clearBattlesForSquad(squadId: String)
 
     @Query("DELETE FROM weekly_rankings WHERE squad_id = :squadId")
     suspend fun clearRankingsForSquad(squadId: String)
@@ -103,14 +112,22 @@ interface GamificationDao {
         battles: List<BattleEntity>,
         rankings: List<WeeklyRankingEntity>,
     ) {
-        challenges.forEach { upsertChallenge(it) }
+        // A refresh is a full snapshot. Clear dependent rows before their parents, then remove
+        // stale parents so deleted challenges, goals, and battles cannot linger in the UI.
         clearChallengeProgressForSquad(squadId)
-        progress.forEach { upsertChallengeProgress(listOf(it)) }
-        goals.forEach { upsertGroupGoal(it) }
+        clearChallengesForSquad(squadId)
+        challenges.forEach { upsertChallenge(it) }
+        if (progress.isNotEmpty()) upsertChallengeProgress(progress)
+
         clearGoalProgressForSquad(squadId)
+        clearGoalsForSquad(squadId)
+        goals.forEach { upsertGroupGoal(it) }
         goalProgress.forEach { upsertGroupGoalProgress(it) }
+
+        clearBattlesForSquad(squadId)
         battles.forEach { upsertBattle(it) }
+
         clearRankingsForSquad(squadId)
-        upsertRankings(rankings)
+        if (rankings.isNotEmpty()) upsertRankings(rankings)
     }
 }
