@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +57,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -187,6 +191,9 @@ fun CoachScreen(
 ) {
     val colors = LocalPhoenixColors.current
     var cameraError by remember { mutableStateOf<String?>(null) }
+    // Front camera is the default because it lets the athlete see their own
+    // framing. The switch is available for floor work and side-on lifts.
+    var lensFacing by rememberSaveable { mutableIntStateOf(CameraSelector.LENS_FACING_FRONT) }
     // The camera and skeleton are the primary surface, so the HUD starts
     // compact. Athletes can expand the full controls when adjusting a set.
     var hudExpanded by rememberSaveable { mutableStateOf(false) }
@@ -203,7 +210,7 @@ fun CoachScreen(
         CameraPermissionGate(modifier = Modifier.fillMaxSize()) {
             CameraPosePreview(
                 modifier = Modifier.fillMaxSize(),
-                lensFacing = CameraSelector.LENS_FACING_FRONT,
+                lensFacing = lensFacing,
                 onPoseFrame = onPoseFrame,
                 onCameraError = { message -> cameraError = message },
                 violatingJoint = state.formCue?.jointIndex,
@@ -301,6 +308,21 @@ fun CoachScreen(
             Spacer(modifier = Modifier.height(12.dp))
         }
 
+        CameraLensToggle(
+            lensFacing = lensFacing,
+            onToggle = {
+                cameraError = null
+                lensFacing = if (lensFacing == CameraSelector.LENS_FACING_FRONT) {
+                    CameraSelector.LENS_FACING_BACK
+                } else {
+                    CameraSelector.LENS_FACING_FRONT
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 12.dp),
+        )
+
         if (state.isResting) {
             RestOverlay(
                 state = state,
@@ -318,6 +340,54 @@ fun CoachScreen(
                 onFinish = onFinishWorkout,
             )
         }
+    }
+}
+
+@Composable
+private fun CameraLensToggle(
+    lensFacing: Int,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPhoenixColors.current
+    val isFront = lensFacing == CameraSelector.LENS_FACING_FRONT
+    val label = stringResource(
+        if (isFront) R.string.coach_camera_switch_to_back else R.string.coach_camera_switch_to_front,
+    )
+    val lensName = stringResource(
+        if (isFront) R.string.coach_camera_lens_front else R.string.coach_camera_lens_back,
+    )
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(colors.surface.copy(alpha = 0.88f))
+                .border(1.dp, colors.solarGold.copy(alpha = 0.55f), CircleShape)
+                .clickable(onClick = onToggle, onClickLabel = label)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.coach_camera_flip_short),
+                style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 12.sp),
+                color = colors.solarGold,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = lensName.uppercase(),
+            style = PhoenixMonoTextStyle.copy(fontSize = 9.sp, lineHeight = 10.sp),
+            color = colors.textSecondary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(colors.canvas.copy(alpha = 0.7f))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
     }
 }
 

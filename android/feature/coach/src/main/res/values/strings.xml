@@ -1,0 +1,7 @@
+<resources>
+    <string name="coach_camera_flip_short">FLIP</string>
+    <string name="coach_camera_switch_to_back">Switch to back camera</string>
+    <string name="coach_camera_switch_to_front">Switch to front camera</string>
+    <string name="coach_camera_lens_front">Front camera</string>
+    <string name="coach_camera_lens_back">Back camera</string>
+</resources>
