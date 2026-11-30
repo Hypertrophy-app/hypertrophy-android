@@ -117,9 +117,10 @@ fun CoachRoute(
         announcedReps = state.reps
     }
 
-    val newPr = state.recap?.newPr == true
-    LaunchedEffect(newPr) {
-        if (newPr) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    LaunchedEffect(state.lastSetWasPr) {
+        if (state.lastSetWasPr) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
     }
 
     CoachScreen(
@@ -1242,7 +1243,7 @@ private fun RestOverlay(
             color = colors.textEmber,
         )
         Text(
-            text = "Set ${state.sets + 1} up next",
+            text = state.restLabel.ifBlank { "Set ${state.sets + 1} up next" },
             style = MaterialTheme.typography.titleLarge,
             color = colors.textPrimary,
         )

@@ -61,6 +61,20 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+internal fun shouldStartRestAfterSet(reachedTarget: Boolean, hasNextExercise: Boolean): Boolean =
+    !reachedTarget || hasNextExercise
+
+internal fun restLabel(
+    reachedTarget: Boolean,
+    hasNextExercise: Boolean,
+    completedSets: Int,
+    nextExerciseName: String?,
+): String = when {
+    reachedTarget && hasNextExercise -> "Next exercise: ${nextExerciseName.orEmpty()}"
+    reachedTarget -> "Final set complete"
+    else -> "Set ${completedSets + 1} up next"
+}
+
 /** One row in the coach exercise queue. */
 data class CoachQueueItem(
     val exerciseId: String,
@@ -99,6 +113,7 @@ data class CoachUiState(
     val formScore: Int = 100,
     val cameraAim: CameraAim? = null,
     val isResting: Boolean = false,
+    val restLabel: String = "",
     val restSecondsRemaining: Int = 0,
     val restProgress: Float = 0f,
     val music: MusicState = MusicState(),
@@ -106,6 +121,7 @@ data class CoachUiState(
     val detectedKind: ExerciseKind? = null,
     val detectedPattern: ExercisePattern? = null,
     val recap: SessionRecap? = null,
+    val lastSetWasPr: Boolean = false,
 )
 
 private data class ActiveExercise(
@@ -908,8 +924,15 @@ class CoachViewModel @Inject constructor(
         val totalCompleted = setsByExercise.values.sumOf { it.size }
         val reachedTarget = completedForExercise >= active.targetSets
         val hasNext = currentIndex < plan.lastIndex
+        val nextName = plan.getOrNull(currentIndex + 1)?.name
         pendingAdvance = reachedTarget && hasNext
 
+        val previous = personalRecordCache[active.exerciseId]?.record
+        val isPr = PersonalRecordMath.isNewRecord(
+            previous = previous,
+            topWeightKg = set.weightKg,
+            estimated1Rm = PersonalRecordMath.estimateOneRepMax(set.weightKg, reps),
+        )
         _state.update {
             it.copy(
                 sets = completedForExercise,
@@ -918,15 +941,11 @@ class CoachViewModel @Inject constructor(
                 phase = RepPhase.TOP_READY,
                 romPercent = 0f,
                 formCue = null,
+                restLabel = restLabel(reachedTarget, hasNext, completedForExercise, nextName),
+                lastSetWasPr = isPr,
                 queue = queueItems(),
             )
         }
-        val previous = personalRecordCache[active.exerciseId]?.record
-        val isPr = PersonalRecordMath.isNewRecord(
-            previous = previous,
-            topWeightKg = set.weightKg,
-            estimated1Rm = PersonalRecordMath.estimateOneRepMax(set.weightKg, reps),
-        )
         SquadRealtimeBus.publish(
             SquadRealtimeCommand.LiveSet(
                 exerciseId = active.exerciseId,
@@ -938,7 +957,6 @@ class CoachViewModel @Inject constructor(
         )
         resetTracking()
 
-        val nextName = plan.getOrNull(currentIndex + 1)?.name
         when {
             pendingAdvance && nextName != null ->
                 voiceCoach.announce("Set logged. $reps reps. $nextName is next after rest.")
@@ -947,7 +965,9 @@ class CoachViewModel @Inject constructor(
             else ->
                 voiceCoach.announce("Set logged. $reps reps. Rest ${active.restSeconds} seconds.")
         }
-        startRest(active.restSeconds)
+        if (shouldStartRestAfterSet(reachedTarget, hasNext)) {
+            startRest(active.restSeconds)
+        }
     }
 
     private fun resetTracking() {
