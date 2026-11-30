@@ -924,6 +924,11 @@ apiRoutes.post("/sync", async (c) => {
 /**
  * Pulls only rows owned by the authenticated user. The client merges this
  * snapshot into Room with a durable cursor, so the UI never reads the network.
+ *
+ * Rows are paged internally so a single response never silently drops rows
+ * beyond a fixed page size. pulledAt only advances past data that was fully
+ * returned; when a safety cap is hit, the cursor stops at the last returned
+ * row so the next poll continues without skipping data.
  */
 apiRoutes.get("/sync/pull", async (c) => {
   const rawSince = Number(c.req.query("since") ?? "0");
@@ -933,33 +938,78 @@ apiRoutes.get("/sync/pull", async (c) => {
   const since = Math.floor(rawSince);
   const db = createDb(c.env.DB);
   const userId = c.get("userId");
-  const pulledAt = Date.now();
-  const limit = 200;
+  const now = Date.now();
+  const pageSize = 200;
+  const maxRowsPerTable = 2000;
 
-  const [sessionRows, progressRows, healthRows] = await Promise.all([
-    db
+  const sessionRows: Array<typeof workoutSessions.$inferSelect> = [];
+  let sessionCursor = since;
+  let sessionsExhausted = true;
+  for (let page = 0; page < Math.ceil(maxRowsPerTable / pageSize); page++) {
+    const rows = await db
       .select()
       .from(workoutSessions)
-      .where(and(eq(workoutSessions.userId, userId), gt(workoutSessions.createdAt, since)))
-      .orderBy(asc(workoutSessions.createdAt))
-      .limit(limit),
-    db
+      .where(and(eq(workoutSessions.userId, userId), gt(workoutSessions.createdAt, sessionCursor)))
+      .orderBy(asc(workoutSessions.createdAt), asc(workoutSessions.id))
+      .limit(pageSize);
+    if (rows.length === 0) break;
+    for (const row of rows) sessionRows.push(row);
+    sessionCursor = rows[rows.length - 1]!.createdAt;
+    sessionsExhausted = rows.length < pageSize;
+    if (sessionsExhausted) break;
+  }
+
+  const progressRows: Array<typeof challengeProgress.$inferSelect> = [];
+  let progressCursor = since;
+  let progressExhausted = true;
+  for (let page = 0; page < Math.ceil(maxRowsPerTable / pageSize); page++) {
+    const rows = await db
       .select()
       .from(challengeProgress)
-      .where(and(eq(challengeProgress.userId, userId), gt(challengeProgress.updatedAt, since)))
-      .orderBy(asc(challengeProgress.updatedAt))
-      .limit(limit),
-    db
+      .where(and(eq(challengeProgress.userId, userId), gt(challengeProgress.updatedAt, progressCursor)))
+      .orderBy(asc(challengeProgress.updatedAt), asc(challengeProgress.challengeId))
+      .limit(pageSize);
+    if (rows.length === 0) break;
+    for (const row of rows) progressRows.push(row);
+    progressCursor = rows[rows.length - 1]!.updatedAt;
+    progressExhausted = rows.length < pageSize;
+    if (progressExhausted) break;
+  }
+
+  const healthRows: Array<typeof healthSummaries.$inferSelect> = [];
+  let healthCursor = since;
+  let healthExhausted = true;
+  for (let page = 0; page < Math.ceil(maxRowsPerTable / pageSize); page++) {
+    const rows = await db
       .select()
       .from(healthSummaries)
-      .where(and(eq(healthSummaries.userId, userId), gt(healthSummaries.updatedAt, since)))
-      .orderBy(asc(healthSummaries.updatedAt))
-      .limit(limit),
-  ]);
+      .where(and(eq(healthSummaries.userId, userId), gt(healthSummaries.updatedAt, healthCursor)))
+      .orderBy(asc(healthSummaries.updatedAt), asc(healthSummaries.dayEpoch))
+      .limit(pageSize);
+    if (rows.length === 0) break;
+    for (const row of rows) healthRows.push(row);
+    healthCursor = rows[rows.length - 1]!.updatedAt;
+    healthExhausted = rows.length < pageSize;
+    if (healthExhausted) break;
+  }
+
+  // Backward-compatible cursor: old clients advance by pulledAt only. When any
+  // table hit the safety cap, stop at the earliest incomplete table cursor so
+  // the next poll continues without skipping rows.
+  let pulledAt = now;
+  if (!sessionsExhausted || !progressExhausted || !healthExhausted) {
+    const caps = [
+      sessionsExhausted ? Number.POSITIVE_INFINITY : sessionCursor,
+      progressExhausted ? Number.POSITIVE_INFINITY : progressCursor,
+      healthExhausted ? Number.POSITIVE_INFINITY : healthCursor,
+    ];
+    pulledAt = Math.min(...caps);
+  }
 
   return c.json({
     since,
     pulledAt,
+    hasMore: !sessionsExhausted || !progressExhausted || !healthExhausted,
     sessions: sessionRows.map((row) => ({
       id: row.id,
       squadId: row.squadId,
