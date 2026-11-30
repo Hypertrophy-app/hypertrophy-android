@@ -74,7 +74,7 @@ npx wrangler deploy --dry-run
 
 ## Android
 
-Requirements: JDK 17 or newer, Android SDK platform 35, build-tools 35.0.0.
+Requirements: JDK 21, Android SDK platform 37, build-tools 37.0.0.
 
 Create `android/local.properties` with your SDK path (it is gitignored):
 
@@ -103,7 +103,7 @@ cd android
 .\gradlew.bat assembleDebug
 ```
 
-`compileSdk` and `targetSdk` are 36, `minSdk` is 28. The version catalog lives at
+`compileSdk` and `targetSdk` are 37, `minSdk` is 28. The version catalog lives at
 `android/gradle/libs.versions.toml`. Unit tests cover the smart rescheduling
 engine and equipment substitution engine in `:feature:workout`, the synthetic
 pose kinematics suite in `:core:kinematics`, the deterministic session recap
@@ -117,11 +117,11 @@ card/auth middleware contracts in `backend`.
 
 ### Current gaps
 
-- Clerk sign-in is required. The app gates every screen behind an active Clerk
-  session and exposes email-code, Google, and passkey flows. All Room rows,
-  outbox entries, and sync payloads are keyed by the Clerk user id; there is no
-  shared `local-user` fallback. Signing out leaves local rows on disk but no
-  other account can read them. Network requests require a valid backend JWT.
+- Local Room rows and outbox entries are owned by a device-local identity. Clerk
+  sign-in enables authenticated backend sync and squad network features; offline
+  training, planner, and local history remain available without a cloud round
+  trip. Network requests require a valid backend JWT when authenticated sync is
+  used.
 - Firebase Cloud Messaging is not configured, so squad invites are delivered by
   invite code or deep link rather than push notifications. This avoids adding a
   paid cloud dependency to an otherwise local-first stack.
@@ -130,28 +130,22 @@ card/auth middleware contracts in `backend`.
 - The instrumentation (`androidTest`) lane is not executed because the build
   environment has no emulator. JVM unit tests, `testDebugUnitTest`, and
   `assembleDebug` are the enforced Android gates.
-- SceneView remains catalog-only until `compileSdk 37`; `ExerciseFormViewer`
-  keeps a hardware-free preview contract in the meantime.
+- 3D exercise preview uses SceneView on the `compileSdk 37` baseline. Visual
+  confirmation on a physical device is still tracked in `docs/PHASE_6_STATUS.md`.
 
 ### Dependency baseline note
 
-The platform baseline is `compileSdk 36` with Kotlin 2.4.21 and Compose BOM
+The platform baseline is `compileSdk 37` with Kotlin 2.4.21 and Compose BOM
 2026.06.01.
 
-- `io.github.sceneview:sceneview:4.69.5` requires `compileSdk 37`, so it remains
-  pinned in the version catalog but off the module classpath.
-  `ExerciseFormViewer` ships the orbit, pinch-zoom, animation-speed, and
-  emissive-highlight contract over a hardware-free preview; replace its body
-  with `SceneView { }` once the platform baseline moves. `.glb` caching in
-  `ExerciseModelCache` is already SceneView-ready
-  (`filesDir/models/<exerciseId>.glb`).
-- `com.clerk:clerk-android-api:1.5.0` is integrated for the auth flows. The
+- `io.github.sceneview:sceneview:4.76.0` is on the `:feature:workout` classpath
+  and powers `ExerciseFormViewer`. `.glb` models are cached locally in
+  `filesDir/models/<exerciseId>.glb` for offline use.
+- `com.clerk:clerk-android-api:1.5.0` is integrated for auth flows. The
   prebuilt `clerk-android-ui` artifact is not used; Phoenix keeps its own auth
   surfaces.
-- `androidx.health.connect:connect-client:1.1.0` declares `minCompileSdk 36`,
-  which the current baseline satisfies.
-
-Moving to `compileSdk 37` is the remaining follow-up for SceneView.
+- `androidx.health.connect:connect-client:1.1.0` is used for optional
+  user-triggered exports and compact daily summary imports.
 
 ## Design system
 
