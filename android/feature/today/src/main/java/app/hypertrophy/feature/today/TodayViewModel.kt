@@ -19,10 +19,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -55,8 +59,17 @@ class TodayViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardLayout())
 
     private val todayEpochDay: Long = LocalDate.now().toEpochDay()
-    private val nowMillis: Long = System.currentTimeMillis()
-    private val historyWindowStart: Long = nowMillis - TimeUnit.DAYS.toMillis(90)
+    private val historyWindowStart = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(90)
+
+    // Room only re-evaluates the SQL filter when a table changes, so the challenge window is
+    // refreshed on a slow tick instead of being frozen at ViewModel creation.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val activeChallenges = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(CHALLENGE_CLOCK_INTERVAL_MS)
+        }
+    }.flatMapLatest { now -> trainingDao.observeActiveChallenges(userId, now) }
 
     private val exerciseMap = trainingDao
         .searchExercises(query = null, muscle = null, equipment = null)
@@ -65,7 +78,7 @@ class TodayViewModel @Inject constructor(
     val state: StateFlow<TodayUiState> = combine(
         combine(
             trainingDao.observeScheduledForDay(userId, todayEpochDay),
-            trainingDao.observeActiveChallenges(userId, nowMillis),
+            activeChallenges,
             workoutDao.observeSessionsSince(userId, historyWindowStart),
             workoutDao.observePersonalRecordBoard(userId, limit = 4),
             workoutDao.observeSessionTimestamps(userId),
@@ -150,5 +163,9 @@ class TodayViewModel @Inject constructor(
             challenges = challenges,
         )
         return BaseState(state = base, sessionsForMuscles = sessions)
+    }
+
+    private companion object {
+        const val CHALLENGE_CLOCK_INTERVAL_MS = 30_000L
     }
 }

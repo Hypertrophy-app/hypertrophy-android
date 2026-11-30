@@ -34,7 +34,6 @@ class ProgressViewModel @Inject constructor(
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
     private val period = MutableStateFlow(ProgressPeriod.WEEK)
-    private val nowMillis = System.currentTimeMillis()
 
     private val exerciseMap = trainingDao
         .searchExercises(query = null, muscle = null, equipment = null)
@@ -51,7 +50,7 @@ class ProgressViewModel @Inject constructor(
             sessions = sessions,
             period = selectedPeriod,
             count = 8,
-            nowMillis = nowMillis,
+            nowMillis = System.currentTimeMillis(),
         )
         val currentStart = buckets.firstOrNull()?.startMillis ?: 0L
         val currentSessions = sessions.filter { it.createdAt >= currentStart }
