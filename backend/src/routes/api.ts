@@ -1307,13 +1307,18 @@ apiRoutes.get("/assets/resolve", async (c) => {
     return c.json({ error: "invalid_key" }, 400);
   }
 
+  const userId = c.get("userId");
   const shared = isSharedAssetKey(key);
-  const objectKey = shared ? key : toPrivateObjectKey(c.get("userId"), key);
-  const object = await c.env.ASSETS_BUCKET.head(objectKey);
+  const objectKey = shared ? key : toPrivateObjectKey(userId, key);
+  let object = await c.env.ASSETS_BUCKET.head(objectKey);
+  if (!object && !shared) {
+    const legacy = await c.env.ASSETS_BUCKET.head(key);
+    if (legacy?.customMetadata?.ownerId === userId) object = legacy;
+  }
   if (!object) {
     return c.json({ error: "not_found" }, 404);
   }
-  if (!shared && object.customMetadata?.ownerId !== c.get("userId")) {
+  if (!shared && object.customMetadata?.ownerId !== userId) {
     return c.json({ error: "forbidden" }, 403);
   }
 

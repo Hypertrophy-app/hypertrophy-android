@@ -57,14 +57,19 @@ assetRoutes.get("/:key{.+}", async (c) => {
     return c.json({ error: "invalid_key" }, 400);
   }
 
+  const userId = c.get("userId");
   const shared = isSharedAssetKey(key);
-  const objectKey = shared ? key : toPrivateObjectKey(c.get("userId"), key);
-  const object = await c.env.ASSETS_BUCKET.get(objectKey);
+  const objectKey = shared ? key : toPrivateObjectKey(userId, key);
+  let object = await c.env.ASSETS_BUCKET.get(objectKey);
+  if (!object && !shared) {
+    const legacy = await c.env.ASSETS_BUCKET.get(key);
+    if (legacy?.customMetadata?.ownerId === userId) object = legacy;
+  }
   if (!object) {
     return c.json({ error: "not_found" }, 404);
   }
 
-  if (!shared && object.customMetadata?.ownerId !== c.get("userId")) {
+  if (!shared && object.customMetadata?.ownerId !== userId) {
     return c.json({ error: "forbidden" }, 403);
   }
 
@@ -84,12 +89,21 @@ assetRoutes.delete("/:key{.+}", async (c) => {
     return c.json({ error: "shared_asset_immutable" }, 403);
   }
 
-  const objectKey = toPrivateObjectKey(c.get("userId"), key);
-  const object = await c.env.ASSETS_BUCKET.head(objectKey);
+  const userId = c.get("userId");
+  const objectKey = toPrivateObjectKey(userId, key);
+  let deleteKey = objectKey;
+  let object = await c.env.ASSETS_BUCKET.head(objectKey);
+  if (!object) {
+    const legacy = await c.env.ASSETS_BUCKET.head(key);
+    if (legacy?.customMetadata?.ownerId === userId) {
+      object = legacy;
+      deleteKey = key;
+    }
+  }
   if (!object) {
     return c.json({ error: "not_found" }, 404);
   }
 
-  await c.env.ASSETS_BUCKET.delete(objectKey);
+  await c.env.ASSETS_BUCKET.delete(deleteKey);
   return c.body(null, 204);
 });
