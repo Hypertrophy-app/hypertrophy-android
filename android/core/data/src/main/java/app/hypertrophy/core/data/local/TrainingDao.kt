@@ -166,6 +166,21 @@ interface TrainingDao {
         enqueueOutbox(outbox)
     }
 
+    /** A move is delete plus insert plus two sync intents; all four must commit together. */
+    @Transaction
+    suspend fun replaceScheduledWithOutbox(
+        oldId: String,
+        userId: String,
+        moved: ScheduledWorkoutEntity,
+        deleteOutbox: SyncOutboxEntity,
+        updateOutbox: SyncOutboxEntity,
+    ) {
+        deleteScheduledForUser(oldId, userId)
+        upsertScheduledOne(moved)
+        enqueueOutbox(deleteOutbox)
+        enqueueOutbox(updateOutbox)
+    }
+
     @Query(
         "DELETE FROM scheduled_workouts WHERE user_id = :userId AND scheduled_day = :epochDay " +
             "AND is_completed = 0",
@@ -236,4 +251,14 @@ interface TrainingDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertHealthSummaries(summaries: List<HealthSummaryEntity>)
+
+    /** Imported totals and their sync intent are one fact; never persist one without the other. */
+    @Transaction
+    suspend fun saveHealthSummariesWithOutbox(
+        summaries: List<HealthSummaryEntity>,
+        outbox: List<SyncOutboxEntity>,
+    ) {
+        upsertHealthSummaries(summaries)
+        outbox.forEach { enqueueOutbox(it) }
+    }
 }

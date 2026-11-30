@@ -194,10 +194,10 @@ class ProfileViewModel @Inject constructor(
                     healthMessage.value = "No Health Connect daily totals available"
                     return@launch
                 }
-                trainingDao.upsertHealthSummaries(summaries)
-                summaries.forEach { summary ->
-                    trainingDao.enqueueOutbox(HealthOutboxBuilder.summary(summary))
-                }
+                trainingDao.saveHealthSummariesWithOutbox(
+                    summaries = summaries,
+                    outbox = summaries.map(HealthOutboxBuilder::summary),
+                )
                 syncScheduler.syncNow()
                 healthMessage.value = "Imported ${summaries.size} local health summaries"
             } catch (error: Throwable) {

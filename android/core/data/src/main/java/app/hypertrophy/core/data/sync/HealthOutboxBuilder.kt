@@ -39,8 +39,14 @@ object HealthOutboxBuilder {
                 updatedAt = summary.updatedAt,
             ),
         )
+        // A refresh can import the same daily summary many times. Deriving the id from the
+        // user, day, and revision lets Room collapse duplicates instead of filling the outbox
+        // with copies of one fact.
+        val id = UUID.nameUUIDFromBytes(
+            "${summary.userId}:${summary.dayEpoch}:${summary.updatedAt}".toByteArray(Charsets.UTF_8),
+        ).toString()
         return SyncOutboxEntity(
-            id = UUID.randomUUID().toString(),
+            id = id,
             userId = summary.userId,
             entityType = HEALTH_SUMMARY_ENTITY,
             entityId = "${summary.userId}:${summary.dayEpoch}",
