@@ -126,7 +126,6 @@ dependencies {
 
     implementation(libs.androidx.hilt.work)
     implementation(libs.androidx.work.runtime.ktx)
-    ksp(libs.hilt.compiler)
 
     // API-only Clerk artifact: the app keeps its own Phoenix auth surfaces
     // instead of pulling in Clerk's prebuilt Compose screens.
