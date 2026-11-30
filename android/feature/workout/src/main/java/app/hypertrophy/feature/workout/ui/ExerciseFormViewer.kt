@@ -62,8 +62,13 @@ fun ExerciseFormViewer(
     var retry by remember { mutableIntStateOf(0) }
     var cameraReset by remember { mutableIntStateOf(0) }
 
-    val source = remember(modelFile, exercise.kinematicProfileType, highlightTarget, retry) {
-        ExerciseFormAssetResolver.sourceFor(modelFile, exercise.kinematicProfileType, highlightTarget)
+    val source = remember(modelFile, exercise.id, exercise.kinematicProfileType, highlightTarget, retry) {
+        ExerciseFormAssetResolver.sourceFor(
+            modelFile,
+            exercise.id,
+            exercise.kinematicProfileType,
+            highlightTarget,
+        )
     }
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
@@ -147,7 +152,7 @@ fun ExerciseFormViewer(
             } else {
                 stringResource(
                     R.string.form_viewer_source_bundled,
-                    ExerciseFormAssetResolver.slugFor(exercise.kinematicProfileType),
+                    ExerciseFormAssetResolver.slugFor(exercise.id, exercise.kinematicProfileType),
                 )
             }
             Text(
