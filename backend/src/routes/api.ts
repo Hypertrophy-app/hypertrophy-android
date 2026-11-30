@@ -380,33 +380,19 @@ apiRoutes.post("/sync", async (c) => {
     for (const row of rows) existingInvitations.set(row.id, row);
   }
 
-  // Two-way snapshots are newer-wins on both sides. Reading the durable
-  // timestamp once per batch keeps retries from overwriting fresher rows.
-  const existingProgress = new Map<string, number>();
+  // Progress rows must belong to the challenge they claim, not merely to a
+  // squad the caller joined. The conditional upserts below enforce newer-wins
+  // inside D1 so concurrent batches cannot rewind a row.
+  const challengeSquads = new Map<string, string>();
   const progressChallengeIds = [
     ...new Set([...parsedProgress.values()].map((progress) => progress.challengeId)),
   ];
   for (const ids of chunkValues(progressChallengeIds)) {
     const rows = await db
-      .select({ challengeId: challengeProgress.challengeId, updatedAt: challengeProgress.updatedAt })
-      .from(challengeProgress)
-      .where(
-        and(
-          eq(challengeProgress.userId, userId),
-          inArray(challengeProgress.challengeId, ids),
-        ),
-      );
-    for (const row of rows) existingProgress.set(row.challengeId, row.updatedAt);
-  }
-
-  const existingHealth = new Map<number, number>();
-  const healthDays = [...new Set([...parsedHealth.values()].map((summary) => summary.dayEpoch))];
-  for (const days of chunkValues(healthDays)) {
-    const rows = await db
-      .select({ dayEpoch: healthSummaries.dayEpoch, updatedAt: healthSummaries.updatedAt })
-      .from(healthSummaries)
-      .where(and(eq(healthSummaries.userId, userId), inArray(healthSummaries.dayEpoch, days)));
-    for (const row of rows) existingHealth.set(row.dayEpoch, row.updatedAt);
+      .select({ id: challenges.id, squadId: challenges.squadId })
+      .from(challenges)
+      .where(inArray(challenges.id, ids));
+    for (const row of rows) challengeSquads.set(row.id, row.squadId);
   }
 
   const pendingCards: { squadId: string; userId: string; body: string }[] = [];
@@ -767,13 +753,12 @@ apiRoutes.post("/sync", async (c) => {
     } else if (entry.entityType === "challenge_progress") {
       const progress = parsedProgress.get(entry.id);
       if (!progress) continue;
-      const current = existingProgress.get(progress.challengeId);
-      if (current !== undefined && current >= progress.updatedAt) {
-        synced.push(entry.id);
-        continue;
-      }
       if (!isMember(progress.squadId, userId)) {
         failed.push({ id: entry.id, error: "not_a_squad_member" });
+        continue;
+      }
+      if (challengeSquads.get(progress.challengeId) !== progress.squadId) {
+        failed.push({ id: entry.id, error: "invalid_challenge_progress" });
         continue;
       }
       statements.push(
@@ -796,16 +781,12 @@ apiRoutes.post("/sync", async (c) => {
               progressValue: progress.progressValue,
               updatedAt: progress.updatedAt,
             },
+            where: sql`${challengeProgress.updatedAt} < excluded.updated_at`,
           }),
       );
     } else if (entry.entityType === "health_summary") {
       const summary = parsedHealth.get(entry.id);
       if (!summary) continue;
-      const current = existingHealth.get(summary.dayEpoch);
-      if (current !== undefined && current >= summary.updatedAt) {
-        synced.push(entry.id);
-        continue;
-      }
       statements.push(
         db
           .insert(healthSummaries)
@@ -827,6 +808,7 @@ apiRoutes.post("/sync", async (c) => {
               workoutMinutes: summary.workoutMinutes,
               updatedAt: summary.updatedAt,
             },
+            where: sql`${healthSummaries.updatedAt} < excluded.updated_at`,
           }),
       );
     } else if (OPAQUE_OUTBOX_ENTITIES.has(entry.entityType)) {
