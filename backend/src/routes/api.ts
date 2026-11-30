@@ -1022,9 +1022,24 @@ apiRoutes.get("/squads/:squadId/social", async (c) => {
   const sessionPayload = sessionResponse.ok ? await sessionResponse.json() : { session: null };
 
   const activities = await db
-    .select()
+    .select({
+      id: squadActivities.id,
+      squadId: squadActivities.squadId,
+      userId: squadActivities.userId,
+      type: squadActivities.type,
+      title: squadActivities.title,
+      body: squadActivities.body,
+      payloadJson: squadActivities.payloadJson,
+      createdAt: squadActivities.createdAt,
+    })
     .from(squadActivities)
-    .where(eq(squadActivities.squadId, squadId))
+    .leftJoin(users, eq(users.id, squadActivities.userId))
+    .where(
+      and(
+        eq(squadActivities.squadId, squadId),
+        or(eq(squadActivities.userId, "system"), eq(users.privacyStealthMode, false)),
+      ),
+    )
     .orderBy(desc(squadActivities.createdAt))
     .limit(50);
   const invitations = await db
@@ -1174,7 +1189,8 @@ apiRoutes.get("/squads/:id/leaderboard", async (c) => {
       lastSessionAt: sql<number>`MAX(${workoutSessions.createdAt})`,
     })
     .from(workoutSessions)
-    .where(eq(workoutSessions.squadId, squadId))
+    .innerJoin(users, eq(users.id, workoutSessions.userId))
+    .where(and(eq(workoutSessions.squadId, squadId), eq(users.privacyStealthMode, false)))
     .groupBy(workoutSessions.userId)
     .orderBy(desc(sql`SUM(${workoutSessions.totalVolumeKg})`))
     .limit(50);
@@ -1249,7 +1265,7 @@ apiRoutes.get("/squads/:squadId/gamification", async (c) => {
       .select({ id: users.id, displayName: users.displayName })
       .from(squadMembers)
       .innerJoin(users, eq(users.id, squadMembers.userId))
-      .where(eq(squadMembers.squadId, squadId))
+      .where(and(eq(squadMembers.squadId, squadId), eq(users.privacyStealthMode, false)))
       .limit(100),
   ]);
 
@@ -1269,13 +1285,16 @@ apiRoutes.get("/squads/:squadId/gamification", async (c) => {
       setsJson: workoutSessions.setsJson,
     })
     .from(workoutSessions)
+    .innerJoin(users, eq(users.id, workoutSessions.userId))
     .where(
       and(
         eq(workoutSessions.squadId, squadId),
+        eq(users.privacyStealthMode, false),
         gte(workoutSessions.startedAt, since),
         lte(workoutSessions.startedAt, now),
       ),
     )
+    .orderBy(asc(workoutSessions.startedAt), asc(workoutSessions.id))
     .limit(5_000);
 
   const snapshot = buildGamificationSnapshot({
