@@ -25,6 +25,8 @@ import app.hypertrophy.feature.today.TodayRoute
 import app.hypertrophy.feature.workout.ui.WorkoutBuilderRoute
 import app.hypertrophy.home.HomeScreen
 
+data class InviteLinkEvent(val code: String?, val id: Long = 0L)
+
 internal fun tabForRoute(route: String?): String = when {
     route == null || route == "today" || route == "home" -> "today"
     route == "builder" -> "workouts"
@@ -34,7 +36,7 @@ internal fun tabForRoute(route: String?): String = when {
 }
 
 @Composable
-fun HypertrophyApp(initialInviteCode: String? = null) {
+fun HypertrophyApp(inviteLink: InviteLinkEvent = InviteLinkEvent(null)) {
     // An account is optional. All planner surfaces read stable Room state, so
     // the app opens directly on Today whether or not Clerk is signed in.
     val session = SessionStore.session
@@ -47,9 +49,10 @@ fun HypertrophyApp(initialInviteCode: String? = null) {
     val showChrome = currentRoute?.startsWith("coach") != true
 
     // hypertrophy://join/<CODE> deep links land here from MainActivity.
-    LaunchedEffect(initialInviteCode) {
-        if (!initialInviteCode.isNullOrBlank()) {
-            navController.navigate("join/${initialInviteCode.uppercase()}") {
+    LaunchedEffect(inviteLink.id) {
+        val code = inviteLink.code
+        if (!code.isNullOrBlank()) {
+            navController.navigate("join/${code.uppercase()}") {
                 launchSingleTop = true
             }
         }

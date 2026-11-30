@@ -13,16 +13,18 @@ import app.hypertrophy.core.designsystem.theme.HypertrophyTheme
 import app.hypertrophy.core.designsystem.theme.ThemePreferences
 import app.hypertrophy.core.designsystem.theme.resolveDarkTheme
 import app.hypertrophy.navigation.HypertrophyApp
+import app.hypertrophy.navigation.InviteLinkEvent
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    private val inviteCodeState = mutableStateOf<String?>(null)
+    private val inviteLinkState = mutableStateOf(InviteLinkEvent(null))
+    private var inviteEventId = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemePreferences.load(applicationContext)
-        inviteCodeState.value = inviteCodeFrom(intent)
+        publishInvite(intent)
         enableEdgeToEdge()
         setContent {
             val systemDarkTheme = isSystemInDarkTheme()
@@ -33,7 +35,7 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightNavigationBars = !darkTheme
             }
             HypertrophyTheme(darkTheme = darkTheme) {
-                HypertrophyApp(initialInviteCode = inviteCodeState.value)
+                HypertrophyApp(inviteLink = inviteLinkState.value)
             }
         }
     }
@@ -43,7 +45,12 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         // The activity is reused while it is alive, so the observed state must
         // be updated for the join link to reach the composition.
-        inviteCodeState.value = inviteCodeFrom(intent)
+        publishInvite(intent)
+    }
+
+    private fun publishInvite(intent: Intent?) {
+        inviteEventId += 1
+        inviteLinkState.value = InviteLinkEvent(inviteCodeFrom(intent), inviteEventId)
     }
 
     companion object {
