@@ -42,7 +42,7 @@ class SyncScheduler @Inject constructor(
     fun syncNow() {
         WorkManager.getInstance(context).enqueueUniqueWork(
             ONE_SHOT_WORK_NAME,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<SyncWorker>()
                 .setConstraints(
                     Constraints.Builder()
