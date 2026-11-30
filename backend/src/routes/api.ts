@@ -734,7 +734,13 @@ apiRoutes.post("/sync", async (c) => {
         db
           .update(workoutInvitations)
           .set({ status: response.response, respondedAt: response.respondedAt })
-          .where(eq(workoutInvitations.id, invitation.id)),
+          .where(
+            and(
+              eq(workoutInvitations.id, invitation.id),
+              eq(workoutInvitations.toUserId, userId),
+              eq(workoutInvitations.status, "pending"),
+            ),
+          ),
       );
       if (!effectiveStealth) {
         activityDrafts.push(
