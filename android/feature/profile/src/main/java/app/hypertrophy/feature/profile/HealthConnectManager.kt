@@ -17,6 +17,7 @@ import app.hypertrophy.core.data.local.WorkoutSessionEntity
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlin.reflect.KClass
 
 /**
  * Thin wrapper around the Health Connect client. Writes use session-derived
@@ -111,7 +112,9 @@ class HealthConnectManager(private val context: Context) {
      */
     suspend fun writeSessions(sessions: List<WorkoutSessionEntity>): Int {
         val c = client ?: return 0
-        if (!hasWritePermissions()) return 0
+        // Reading the existing client record is required to calculate the next revision; without
+        // it a second export would reuse version 1 and Health Connect would reject the update.
+        if (!hasWritePermissions() || !hasReadPermissions()) return 0
 
         val drafts = HealthConnectExport.drafts(sessions)
         if (drafts.isEmpty()) return 0
@@ -129,7 +132,10 @@ class HealthConnectManager(private val context: Context) {
                     startZoneOffset = startOffset,
                     endTime = end,
                     endZoneOffset = endOffset,
-                    metadata = Metadata.manualEntry(draft.exerciseClientRecordId, 1L),
+                    metadata = Metadata.manualEntry(
+                        draft.exerciseClientRecordId,
+                        nextClientRecordVersion(c, ExerciseSessionRecord::class, draft.exerciseClientRecordId),
+                    ),
                     exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
                     title = draft.title,
                 )
@@ -139,13 +145,27 @@ class HealthConnectManager(private val context: Context) {
                     endTime = end,
                     endZoneOffset = endOffset,
                     energy = Energy.kilocalories(draft.activeCalories),
-                    metadata = Metadata.manualEntry(draft.caloriesClientRecordId, 1L),
+                    metadata = Metadata.manualEntry(
+                        draft.caloriesClientRecordId,
+                        nextClientRecordVersion(c, ActiveCaloriesBurnedRecord::class, draft.caloriesClientRecordId),
+                    ),
                 )
             }
             c.insertRecords(records)
             written += chunk.size
         }
         return written
+    }
+
+    /** Health Connect requires a strictly increasing client record version on every update. */
+    private suspend fun <T : Record> nextClientRecordVersion(
+        client: HealthConnectClient,
+        recordType: KClass<T>,
+        clientRecordId: String,
+    ): Long {
+        val existing = runCatching { client.readRecord(recordType, clientRecordId).record }
+            .getOrNull()
+        return (existing?.metadata?.clientRecordVersion ?: 0L) + 1L
     }
 
     suspend fun writeExerciseSession(
