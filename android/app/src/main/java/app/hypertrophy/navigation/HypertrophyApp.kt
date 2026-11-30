@@ -55,11 +55,9 @@ fun HypertrophyApp(initialInviteCode: String? = null) {
     // scheduled session; any other id opens that planned session.
     val openCoach: (String) -> Unit = { workoutId ->
         if (workoutId.isBlank()) {
-            navController.navigate("coach") { launchSingleTop = true }
+            navController.navigate("coach")
         } else {
-            navController.navigate("coach?workoutId=${Uri.encode(workoutId)}") {
-                launchSingleTop = true
-            }
+            navController.navigate("coach?workoutId=${Uri.encode(workoutId)}")
         }
     }
 

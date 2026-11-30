@@ -1,7 +1,6 @@
 package app.hypertrophy.feature.coach
 
 import android.content.Intent
-import androidx.activity.ComponentActivity
 import androidx.camera.core.CameraSelector
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -97,8 +96,7 @@ import kotlin.math.roundToInt
 fun CoachRoute(
     workoutId: String? = null,
     onBack: () -> Unit,
-    activity: ComponentActivity = LocalContext.current as ComponentActivity,
-    viewModel: CoachViewModel = hiltViewModel(activity),
+    viewModel: CoachViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
