@@ -151,6 +151,8 @@ fun squadErrorMessage(code: String): String = when (code) {
     "invalid_body" -> "Message cannot be empty"
     "invalid_json" -> "Could not read the squad message"
     "unknown_type" -> "Unsupported squad action"
+    "privacy_out_of_sync" -> "Stealth mode will update after sync completes"
+    "invalid_privacy" -> "Could not update stealth mode"
     else -> "Squad error: $code"
 }
 

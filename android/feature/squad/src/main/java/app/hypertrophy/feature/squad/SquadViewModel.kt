@@ -178,6 +178,7 @@ class SquadViewModel @Inject constructor(
                     userId = userId,
                     squads = response.squads.map { it.toEntity() },
                     members = response.squads.map { it.toMembership(userId, now) },
+                    completeRoster = false,
                 )
             }
             _state.update { it.copy(error = null) }
@@ -263,7 +264,11 @@ class SquadViewModel @Inject constructor(
                 notice = null,
             )
         }
-        SquadRealtimeBus.setContext(squadId, userId, _state.value.stealthMode)
+        val localStealth = _state.value.stealthMode
+        viewModelScope.launch {
+            val stealth = userDao.findUser(userId)?.privacyStealthMode ?: localStealth
+            SquadRealtimeBus.setContext(squadId, userId, stealth)
+        }
 
         selectedSquadJob = observeSquad(squadId)
 
@@ -694,6 +699,10 @@ class SquadViewModel @Inject constructor(
                 if (event.code == "session_exists") {
                     socialDao.clearHostSession(squadId)
                     refreshSocial()
+                }
+                if (event.code == "privacy_out_of_sync") {
+                    // D1 is authoritative; retry after the outbox-backed toggle lands.
+                    socket?.privacy(_state.value.stealthMode)
                 }
                 _state.update { it.copy(error = squadErrorMessage(event.code)) }
             }
