@@ -283,6 +283,7 @@ fun CoachScreen(
                     text = message,
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.formErrorCrimson,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
 
@@ -465,6 +466,7 @@ private fun CoachTopBar(
             text = "${state.reps} of ${state.targetReps} target reps this set",
             style = MaterialTheme.typography.labelMedium,
             color = colors.textSecondary,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
 }
@@ -672,6 +674,7 @@ private fun FormBanner(cue: FormCue) {
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = colors.textPrimary,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
 }
