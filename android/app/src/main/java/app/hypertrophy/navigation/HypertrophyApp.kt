@@ -4,9 +4,6 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -28,6 +25,14 @@ import app.hypertrophy.feature.today.TodayRoute
 import app.hypertrophy.feature.workout.ui.WorkoutBuilderRoute
 import app.hypertrophy.home.HomeScreen
 
+internal fun tabForRoute(route: String?): String = when {
+    route == null || route == "today" || route == "home" -> "today"
+    route == "builder" -> "workouts"
+    route == "squad" || route.startsWith("join/") || route.startsWith("gamification/") -> "squad"
+    route == "profile" || route == "progress" -> "you"
+    else -> "today"
+}
+
 @Composable
 fun HypertrophyApp(initialInviteCode: String? = null) {
     // An account is optional. All planner surfaces read stable Room state, so
@@ -36,14 +41,14 @@ fun HypertrophyApp(initialInviteCode: String? = null) {
     val accountLabel = session?.email ?: stringResource(R.string.account_local_athlete)
 
     val navController: NavHostController = rememberNavController()
-    var currentTab by remember { mutableStateOf("today") }
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val showChrome = backStackEntry?.destination?.route?.startsWith("coach") != true
+    val currentRoute = backStackEntry?.destination?.route
+    val currentTab = tabForRoute(currentRoute)
+    val showChrome = currentRoute?.startsWith("coach") != true
 
     // hypertrophy://join/<CODE> deep links land here from MainActivity.
     LaunchedEffect(initialInviteCode) {
         if (!initialInviteCode.isNullOrBlank()) {
-            currentTab = "squad"
             navController.navigate("join/${initialInviteCode.uppercase()}") {
                 launchSingleTop = true
             }
@@ -65,13 +70,17 @@ fun HypertrophyApp(initialInviteCode: String? = null) {
         MainScaffold(
             currentRoute = currentTab,
             showBottomBar = showChrome,
-            onTabSelected = { route ->
-                currentTab = route
-                when (route) {
-                    "today" -> navController.navigate("today") { launchSingleTop = true }
-                    "workouts" -> navController.navigate("builder") { launchSingleTop = true }
-                    "squad" -> navController.navigate("squad") { launchSingleTop = true }
-                    "you" -> navController.navigate("profile") { launchSingleTop = true }
+            onTabSelected = { tab ->
+                val destination = when (tab) {
+                    "workouts" -> "builder"
+                    "squad" -> "squad"
+                    "you" -> "profile"
+                    else -> "today"
+                }
+                navController.navigate(destination) {
+                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
                 }
             },
             onQuickWorkout = {
