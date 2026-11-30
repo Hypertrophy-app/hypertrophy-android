@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -158,13 +159,21 @@ fun SquadScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPhoenixColors.current
-    var squadName by remember { mutableStateOf("") }
-    var inviteCode by remember { mutableStateOf("") }
-    var chatDraft by remember { mutableStateOf("") }
-    var restDraft by remember { mutableStateOf("90") }
-    var inviteNote by remember { mutableStateOf("") }
+    var squadName by rememberSaveable { mutableStateOf("") }
+    var inviteCode by rememberSaveable { mutableStateOf("") }
+    var chatDraft by rememberSaveable { mutableStateOf("") }
+    var restDraft by rememberSaveable { mutableStateOf("90") }
+    var inviteNote by rememberSaveable { mutableStateOf("") }
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.US) }
     val selectedSquad = state.squads.firstOrNull { it.id == state.selectedSquadId }
+
+    LaunchedEffect(state.selectedSquadId) {
+        squadName = ""
+        inviteCode = ""
+        chatDraft = ""
+        restDraft = "90"
+        inviteNote = ""
+    }
 
     Column(
         modifier = modifier
