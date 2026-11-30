@@ -1277,25 +1277,52 @@ apiRoutes.get("/squads/:squadId/gamification", async (c) => {
     ...battleRows.map((row) => row.startsAt),
   ];
   const since = Math.min(...contestStarts);
-  const sessionRows = await db
-    .select({
-      userId: workoutSessions.userId,
-      startedAt: workoutSessions.startedAt,
-      totalVolumeKg: workoutSessions.totalVolumeKg,
-      setsJson: workoutSessions.setsJson,
-    })
-    .from(workoutSessions)
-    .innerJoin(users, eq(users.id, workoutSessions.userId))
-    .where(
-      and(
-        eq(workoutSessions.squadId, squadId),
-        eq(users.privacyStealthMode, false),
-        gte(workoutSessions.startedAt, since),
-        lte(workoutSessions.startedAt, now),
-      ),
-    )
-    .orderBy(asc(workoutSessions.startedAt), asc(workoutSessions.id))
-    .limit(5_000);
+  const sessionRows: Array<{
+    userId: string;
+    startedAt: number;
+    totalVolumeKg: number;
+    setsJson: string;
+  }> = [];
+  let lastStartedAt = since - 1;
+  let lastId = "";
+  for (let page = 0; page < 200; page++) {
+    const rows = await db
+      .select({
+        id: workoutSessions.id,
+        userId: workoutSessions.userId,
+        startedAt: workoutSessions.startedAt,
+        totalVolumeKg: workoutSessions.totalVolumeKg,
+        setsJson: workoutSessions.setsJson,
+      })
+      .from(workoutSessions)
+      .innerJoin(users, eq(users.id, workoutSessions.userId))
+      .where(
+        and(
+          eq(workoutSessions.squadId, squadId),
+          eq(users.privacyStealthMode, false),
+          gte(workoutSessions.startedAt, since),
+          lte(workoutSessions.startedAt, now),
+          or(
+            gt(workoutSessions.startedAt, lastStartedAt),
+            and(eq(workoutSessions.startedAt, lastStartedAt), gt(workoutSessions.id, lastId)),
+          ),
+        ),
+      )
+      .orderBy(asc(workoutSessions.startedAt), asc(workoutSessions.id))
+      .limit(500);
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      sessionRows.push({
+        userId: row.userId,
+        startedAt: row.startedAt,
+        totalVolumeKg: row.totalVolumeKg,
+        setsJson: row.setsJson,
+      });
+      lastStartedAt = row.startedAt;
+      lastId = row.id;
+    }
+    if (rows.length < 500) break;
+  }
 
   const snapshot = buildGamificationSnapshot({
     squadId,
