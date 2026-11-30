@@ -2,6 +2,11 @@ import { and, asc, desc, eq, gt, gte, inArray, lte, notInArray, or, sql } from "
 import { Hono } from "hono";
 import { z } from "zod";
 
+import {
+  isSharedAssetKey,
+  normalizeAssetKey,
+  toPrivateObjectKey,
+} from "../assetKeys";
 import { createDb } from "../db/client";
 import {
   battles,
@@ -1259,22 +1264,24 @@ apiRoutes.get("/squads/:squadId/gamification", async (c) => {
 
 // R2 asset URL resolver.
 apiRoutes.get("/assets/resolve", async (c) => {
-  const key = c.req.query("key");
-  if (!key || key.includes("..")) {
+  const key = normalizeAssetKey(c.req.query("key") ?? "");
+  if (!key) {
     return c.json({ error: "invalid_key" }, 400);
   }
 
-  const object = await c.env.ASSETS_BUCKET.head(key);
+  const shared = isSharedAssetKey(key);
+  const objectKey = shared ? key : toPrivateObjectKey(c.get("userId"), key);
+  const object = await c.env.ASSETS_BUCKET.head(objectKey);
   if (!object) {
     return c.json({ error: "not_found" }, 404);
   }
-  if (object.customMetadata?.ownerId && object.customMetadata.ownerId !== c.get("userId")) {
+  if (!shared && object.customMetadata?.ownerId !== c.get("userId")) {
     return c.json({ error: "forbidden" }, 403);
   }
 
   return c.json({
     key,
-    url: `/v1/assets/${key}`,
+    url: `/v1/assets/${key.split("/").map(encodeURIComponent).join("/")}`,
     size: object.size,
     contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
   });
