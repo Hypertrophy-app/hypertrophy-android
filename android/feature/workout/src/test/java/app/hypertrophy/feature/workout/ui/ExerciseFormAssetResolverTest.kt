@@ -148,6 +148,24 @@ class ExerciseFormAssetResolverTest {
     }
 
     @Test
+    fun handHeldEquipmentIsNotDuplicated() {
+        ExerciseCatalog.exercises.forEach { exercise ->
+            val file = File(modelsDirectory(), "${exercise.id}.glb")
+            val json = parseGlb(file).json
+            val handBars = Regex("\"name\":\"hand_[LR]_(barbell_bar|lat_bar)\"").findAll(json).count()
+            assertTrue("${exercise.id} should not duplicate spanning hand bars: $handBars", handBars <= 1)
+            val handKettles = Regex("\"name\":\"hand_[LR]_kettlebell_body\"").findAll(json).count()
+            if (exercise.equipment == "kettlebell") {
+                assertEquals("${exercise.id} should have one kettlebell", 1, handKettles)
+            }
+            if (exercise.id == "ex_dumbbell_row") {
+                val dumbbells = Regex("\"name\":\"hand_[LR]_dumbbell_handle\"").findAll(json).count()
+                assertEquals("dumbbell row should be single-arm", 1, dumbbells)
+            }
+        }
+    }
+
+    @Test
     fun unknownExerciseIdFallsBackToItsProfile() {
         assertEquals(
             "models/exercise_pull.glb",

@@ -710,6 +710,8 @@ SPECIAL_ATTACH: Dict[str, Tuple[str, str, Vec3]] = {
     "good_morning": ("torso", "barbell", (0.0, 0.45, -0.10)),
     "hip_thrust": ("pelvis", "barbell", (0.0, 0.0, 0.0)),
     "leg_press": ("torso", "none", (0.0, 0.0, 0.0)),
+    "dumbbell_row": ("hand_R", "dumbbell", (0.0, 0.0, 0.0)),
+    "kettlebell_swing": ("hand_R", "kettlebell", (-0.06, 0.0, 0.0)),
 }
 
 # Bench placement follows the contact point of each pose: a bench sits behind a seated athlete,
@@ -1276,8 +1278,12 @@ def build_glb(plan: Plan, highlight: bool) -> bytes:
     else:
         hand_item = "lat_bar" if plan.equipment == "machine" and plan.style == "lat_pulldown" else HAND_ITEMS.get(plan.equipment)
         if hand_item is not None:
-            for side in ("L", "R"):
-                attach_item("hand_" + side, hand_item, (0.0, 0.0, 0.0))
+            if hand_item in {"barbell", "lat_bar"}:
+                # A single bar spans both hands; center it between mirrored hand nodes.
+                attach_item("hand_R", hand_item, (-0.22, 0.0, 0.0))
+            else:
+                for side in ("L", "R"):
+                    attach_item("hand_" + side, hand_item, (0.0, 0.0, 0.0))
 
     node_index = {node["name"]: index for index, node in enumerate(nodes)}
     input_accessor = buffer.add_float_values(TIMES)
