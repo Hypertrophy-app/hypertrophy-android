@@ -2,7 +2,7 @@ package app.hypertrophy.core.data.sync
 
 import app.hypertrophy.core.data.local.ChallengeProgressEntity
 import app.hypertrophy.core.data.local.HealthSummaryEntity
-import app.hypertrophy.core.data.local.SyncOutboxEntity
+
 import app.hypertrophy.core.data.local.SyncStateEntity
 import app.hypertrophy.core.data.local.WorkoutDao
 import app.hypertrophy.core.data.local.WorkoutSessionEntity
