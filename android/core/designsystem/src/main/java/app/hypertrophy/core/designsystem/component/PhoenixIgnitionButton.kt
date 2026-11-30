@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
@@ -49,8 +50,10 @@ fun PhoenixIgnitionButton(
         shape = RoundedCornerShape(20.dp),
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = colors.crimsonPrimary.copy(alpha = 0f),
+            containerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
             contentColor = colors.onCrimson,
+            disabledContentColor = colors.textSecondary,
         ),
         modifier = modifier
             .height(56.dp)
@@ -59,17 +62,25 @@ fun PhoenixIgnitionButton(
                 scaleY = scale
             }
             .shadow(
-                elevation = if (pressed) 2.dp else 10.dp,
+                elevation = when {
+                    !enabled -> 0.dp
+                    pressed -> 2.dp
+                    else -> 10.dp
+                },
                 shape = RoundedCornerShape(20.dp),
-                ambientColor = colors.crimsonPrimary,
-                spotColor = colors.emberOrange,
+                ambientColor = if (enabled) colors.crimsonPrimary else Color.Transparent,
+                spotColor = if (enabled) colors.emberOrange else Color.Transparent,
             )
             .background(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        colors.crimsonPrimary,
-                        lerp(colors.crimsonPrimary, colors.emberOrange, 0.4f),
-                    ),
+                    colors = if (enabled) {
+                        listOf(
+                            colors.crimsonPrimary,
+                            lerp(colors.crimsonPrimary, colors.emberOrange, 0.4f),
+                        )
+                    } else {
+                        listOf(colors.elevated, colors.elevated)
+                    },
                 ),
                 shape = RoundedCornerShape(20.dp),
             ),
@@ -78,7 +89,7 @@ fun PhoenixIgnitionButton(
             text = text,
             style = typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = colors.onCrimson,
+            color = if (enabled) colors.onCrimson else colors.textSecondary,
         )
     }
 }
