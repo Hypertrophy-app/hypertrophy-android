@@ -160,7 +160,9 @@ class SocialRepository @Inject constructor(
 
     private fun SocialActivityDto.toEntity(squadId: String) = SquadActivityEntity(
         id = id,
-        squadId = squadId.ifBlank { this.squadId },
+        // The server's squad id is authoritative; the requested id is only a fallback for
+        // older payloads that omitted it.
+        squadId = this.squadId.ifBlank { squadId },
         userId = userId,
         type = type,
         title = title,
@@ -172,7 +174,7 @@ class SocialRepository @Inject constructor(
 
     private fun WorkoutInvitationDto.toEntity(squadId: String) = WorkoutInvitationEntity(
         id = id,
-        squadId = squadId.ifBlank { this.squadId },
+        squadId = this.squadId.ifBlank { squadId },
         fromUserId = fromUserId,
         toUserId = toUserId,
         title = title,
