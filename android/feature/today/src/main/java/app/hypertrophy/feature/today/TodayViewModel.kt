@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 data class TodayUiState(
@@ -58,7 +60,8 @@ class TodayViewModel @Inject constructor(
     val layout: StateFlow<DashboardLayout> = store.layout
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardLayout())
 
-    private val todayEpochDay: Long = LocalDate.now().toEpochDay()
+    private val todayEpochDay = MutableStateFlow(LocalDate.now().toEpochDay())
+    private val todayEpoch: StateFlow<Long> = todayEpochDay.asStateFlow()
     private val historyWindowStart = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(90)
 
     // Room only re-evaluates the SQL filter when a table changes, so the challenge window is
@@ -76,14 +79,22 @@ class TodayViewModel @Inject constructor(
         .map { exercises -> exercises.associateBy(ExerciseEntity::id) }
 
     val state: StateFlow<TodayUiState> = combine(
+        todayEpoch,
         combine(
-            trainingDao.observeScheduledForDay(userId, todayEpochDay),
+            trainingDao.observeScheduledForDay(userId, todayEpoch.value),
             activeChallenges,
             workoutDao.observeSessionsSince(userId, historyWindowStart),
             workoutDao.observePersonalRecordBoard(userId, limit = 4),
             workoutDao.observeSessionTimestamps(userId),
-        ) { scheduled, challenges, sessions, records, timestamps ->
-            buildBaseState(scheduled, challenges, sessions, records, timestamps)
+        ) { day, scheduled, challenges, sessions, records, timestamps ->
+            buildBaseState(
+                scheduled = scheduled,
+                challenges = challenges,
+                sessions = sessions,
+                records = records,
+                allSessionTimestamps = timestamps,
+                todayEpochDay = day,
+            )
         },
         exerciseMap,
         SquadLiveBus.teammateProgress,
@@ -95,7 +106,7 @@ class TodayViewModel @Inject constructor(
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        TodayUiState(todayEpochDay = todayEpochDay),
+        TodayUiState(todayEpochDay = todayEpochDay.value),
     )
 
     init {
@@ -109,6 +120,15 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch {
             DashboardCollapseSignal.collapse.collect {
                 store.setLayout(store.layout.first().collapseAll())
+            }
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                val epochDay = LocalDate.now().toEpochDay()
+                if (epochDay != todayEpochDay.value) {
+                    todayEpochDay.value = epochDay
+                }
+                delay(TODAY_CLOCK_INTERVAL_MS)
             }
         }
     }
@@ -148,6 +168,7 @@ class TodayViewModel @Inject constructor(
         sessions: List<WorkoutSessionEntity>,
         records: List<PersonalRecordWithExercise>,
         allSessionTimestamps: List<Long>,
+        todayEpochDay: Long,
     ): BaseState {
         val sessionDays = allSessionTimestamps
             .map { TodayInsights.epochDayOf(it) }
@@ -167,5 +188,6 @@ class TodayViewModel @Inject constructor(
 
     private companion object {
         const val CHALLENGE_CLOCK_INTERVAL_MS = 30_000L
+        const val TODAY_CLOCK_INTERVAL_MS = 30_000L
     }
 }
