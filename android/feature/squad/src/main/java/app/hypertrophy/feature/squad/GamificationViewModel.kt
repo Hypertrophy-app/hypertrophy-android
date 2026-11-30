@@ -30,6 +30,9 @@ data class GamificationUiState(
     val milestones: List<MilestoneEvent> = emptyList(),
     val isRefreshing: Boolean = false,
     val error: String? = null,
+    val isCreatingChallenge: Boolean = false,
+    val isCreatingGoal: Boolean = false,
+    val isCreatingBattle: Boolean = false,
 )
 
 private data class CompetitionRows(
@@ -61,10 +64,13 @@ class GamificationViewModel @Inject constructor(
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
     private val squadId: String = savedStateHandle.get<String>("squadId").orEmpty()
-    private val weekKey: String = GamificationInsights.isoWeekKey(System.currentTimeMillis())
+    private var weekKey: String = GamificationInsights.isoWeekKey(System.currentTimeMillis())
 
     private val _state = MutableStateFlow(
-        GamificationUiState(squadId = squadId, weekKey = weekKey),
+        GamificationUiState(
+            squadId = squadId,
+            weekKey = weekKey,
+        ),
     )
     val state: StateFlow<GamificationUiState> = _state.asStateFlow()
 
@@ -135,6 +141,9 @@ class GamificationViewModel @Inject constructor(
                     snapshot.copy(
                         isRefreshing = current.isRefreshing,
                         error = current.error,
+                        isCreatingChallenge = current.isCreatingChallenge,
+                        isCreatingGoal = current.isCreatingGoal,
+                        isCreatingBattle = current.isCreatingBattle,
                     )
                 }
             }
@@ -145,6 +154,20 @@ class GamificationViewModel @Inject constructor(
     fun refresh() {
         if (squadId.isBlank()) return
         viewModelScope.launch {
+            val currentWeekKey = GamificationInsights.isoWeekKey(System.currentTimeMillis())
+            if (currentWeekKey != weekKey) {
+                weekKey = currentWeekKey
+                _state.update {
+                    it.copy(
+                        weekKey = currentWeekKey,
+                        isRefreshing = true,
+                        error = null,
+                        isCreatingChallenge = false,
+                        isCreatingGoal = false,
+                        isCreatingBattle = false,
+                    )
+                }
+            }
             _state.update { it.copy(isRefreshing = true, error = null) }
             val result = gamificationRepository.refresh(squadId, weekKey)
             result.onFailure { error ->
@@ -155,6 +178,8 @@ class GamificationViewModel @Inject constructor(
     }
 
     fun createChallenge(title: String, metricKey: String, target: Long, days: Int) {
+        if (isCreatingChallenge) return
+        _state.update { it.copy(isCreatingChallenge = true, error = null) }
         viewModelScope.launch {
             runCatching {
                 val now = System.currentTimeMillis()
@@ -169,11 +194,16 @@ class GamificationViewModel @Inject constructor(
                     createdAt = now,
                 )
                 gamificationDao.saveChallengeWithOutbox(built.challenge, built.outboxEntry)
-            }.onSuccess { dispatchSync() }.onFailure { report(it) }
+            }.onSuccess {
+                dispatchSync()
+            }.onFailure { report(it) }
+            _state.update { it.copy(isCreatingChallenge = false) }
         }
     }
 
     fun createGroupGoal(title: String, metricKey: String, target: Long, days: Int) {
+        if (isCreatingGoal) return
+        _state.update { it.copy(isCreatingGoal = true, error = null) }
         viewModelScope.launch {
             runCatching {
                 val now = System.currentTimeMillis()
@@ -188,11 +218,16 @@ class GamificationViewModel @Inject constructor(
                     createdAt = now,
                 )
                 gamificationDao.saveGroupGoalWithOutbox(built.goal, built.outboxEntry)
-            }.onSuccess { dispatchSync() }.onFailure { report(it) }
+            }.onSuccess {
+                dispatchSync()
+            }.onFailure { report(it) }
+            _state.update { it.copy(isCreatingGoal = false) }
         }
     }
 
     fun createBattle(opponentId: String, metricKey: String, target: Long, days: Int) {
+        if (isCreatingBattle) return
+        _state.update { it.copy(isCreatingBattle = true, error = null) }
         viewModelScope.launch {
             runCatching {
                 val now = System.currentTimeMillis()
@@ -207,7 +242,10 @@ class GamificationViewModel @Inject constructor(
                     createdAt = now,
                 )
                 gamificationDao.saveBattleWithOutbox(built.battle, built.outboxEntry)
-            }.onSuccess { dispatchSync() }.onFailure { report(it) }
+            }.onSuccess {
+                dispatchSync()
+            }.onFailure { report(it) }
+            _state.update { it.copy(isCreatingBattle = false) }
         }
     }
 

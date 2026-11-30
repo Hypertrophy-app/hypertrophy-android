@@ -296,6 +296,11 @@ private fun GamificationCreationCard(
     var days by remember { mutableStateOf("7") }
     var opponent by remember { mutableStateOf("") }
     val metrics = GamificationMetric.entries
+    val isCreating = when (kind) {
+        GamificationCreationKind.CHALLENGE -> state.isCreatingChallenge
+        GamificationCreationKind.GOAL -> state.isCreatingGoal
+        GamificationCreationKind.BATTLE -> state.isCreatingBattle
+    }
 
     GamificationCard {
         Text(
@@ -369,6 +374,7 @@ private fun GamificationCreationCard(
         }
         Button(
             onClick = {
+                if (isCreating) return@Button
                 val targetValue = target.toLongOrNull() ?: return@Button
                 val dayCount = days.toIntOrNull() ?: return@Button
                 if (targetValue <= 0L || dayCount <= 0) return@Button
@@ -384,6 +390,7 @@ private fun GamificationCreationCard(
                         }
                 }
             },
+            enabled = !isCreating,
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.solarGold,
                 contentColor = colors.onGold,
