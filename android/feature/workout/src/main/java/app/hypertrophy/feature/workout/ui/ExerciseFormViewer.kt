@@ -146,8 +146,12 @@ fun ExerciseFormViewer(
                 is ModelLoadState.Ready -> Unit
             }
 
-            val sourceLabel = if (modelFile?.exists() == true) {
-                stringResource(R.string.form_viewer_cached, modelFile.name)
+            val cachedSource = source.startsWith("file:")
+            val sourceLabel = if (cachedSource) {
+                stringResource(
+                    R.string.form_viewer_cached,
+                    source.substringAfterLast('/'),
+                )
             } else {
                 stringResource(
                     R.string.form_viewer_source_bundled,

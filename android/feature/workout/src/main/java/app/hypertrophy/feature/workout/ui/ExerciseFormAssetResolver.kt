@@ -6,8 +6,9 @@ import java.io.File
  * Pure mapping from an exercise and its movement profile to a bundled local model.
  *
  * A known exercise id resolves to its dedicated generated `.glb` first. Unknown ids still fall
- * back to one of the six kinematic-profile assets. A cached `.glb` written by `ExerciseModelCache`
- * always wins over both, so form previews keep working offline and before the first sync.
+ * back to one of the six kinematic-profile assets. A plain cached `.glb` wins for the plain
+ * variant; highlight requests use a cached `_target.glb` sibling when present, otherwise they
+ * fall back to the bundled highlighted asset so the target toggle stays correct.
  */
 object ExerciseFormAssetResolver {
     private const val ASSET_DIRECTORY = "models/"
@@ -93,7 +94,14 @@ object ExerciseFormAssetResolver {
         kinematicProfile: String?,
         highlightTarget: Boolean,
     ): String {
-        val cached = modelFile?.takeIf { it.exists() }?.toURI()?.toString()
-        return cached ?: assetFor(exerciseId, kinematicProfile, highlightTarget)
+        val cached = modelFile?.takeIf { it.exists() && it.length() > 0 }
+        if (cached != null) {
+            if (!highlightTarget) return cached.toURI().toString()
+            val target = File(cached.parentFile, "${cached.nameWithoutExtension}_target.glb")
+            if (target.exists() && target.length() > 0) return target.toURI().toString()
+            // A plain cached model cannot represent the target-highlight variant.
+            return assetFor(exerciseId, kinematicProfile, true)
+        }
+        return assetFor(exerciseId, kinematicProfile, highlightTarget)
     }
 }

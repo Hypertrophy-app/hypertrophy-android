@@ -171,15 +171,28 @@ class ExerciseFormAssetResolverTest {
     fun cachedFileTakesPrecedenceOverDedicatedAndFallbackAssets() {
         val cached = Files.createTempFile("hypertrophy-form", ".glb").toFile()
         try {
-            val dedicatedSource = ExerciseFormAssetResolver.sourceFor(
+            cached.writeBytes(byteArrayOf(1, 2, 3))
+            val plainSource = ExerciseFormAssetResolver.sourceFor(
+                cached,
+                "ex_back_squat",
+                "SQUAT",
+                false,
+            )
+            assertTrue(plainSource.startsWith("file:"))
+            assertTrue(plainSource.contains(cached.name))
+            assertFalse(plainSource.startsWith("models/"))
+
+            // A plain cached model cannot represent the highlighted variant.
+            val highlightedSource = ExerciseFormAssetResolver.sourceFor(
                 cached,
                 "ex_back_squat",
                 "SQUAT",
                 true,
             )
-            assertTrue(dedicatedSource.startsWith("file:"))
-            assertTrue(dedicatedSource.contains(cached.name))
-            assertFalse(dedicatedSource.startsWith("models/"))
+            assertEquals(
+                "models/ex_back_squat_target.glb",
+                highlightedSource,
+            )
 
             val fallbackSource = ExerciseFormAssetResolver.sourceFor(
                 cached,
@@ -191,6 +204,27 @@ class ExerciseFormAssetResolverTest {
             assertTrue(fallbackSource.contains(cached.name))
         } finally {
             cached.delete()
+        }
+    }
+
+    @Test
+    fun cachedTargetVariantWinsWhenHighlightRequested() {
+        val cached = Files.createTempFile("hypertrophy-form", ".glb").toFile()
+        val target = File(cached.parentFile, "${cached.nameWithoutExtension}_target.glb")
+        try {
+            cached.writeBytes(byteArrayOf(1, 2, 3))
+            target.writeBytes(byteArrayOf(4, 5, 6))
+            val source = ExerciseFormAssetResolver.sourceFor(
+                cached,
+                "ex_back_squat",
+                "SQUAT",
+                true,
+            )
+            assertTrue(source.startsWith("file:"))
+            assertTrue(source.contains(target.name))
+        } finally {
+            cached.delete()
+            target.delete()
         }
     }
 
