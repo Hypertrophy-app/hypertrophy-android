@@ -503,8 +503,8 @@ STYLE_MOTION: Dict[str, Dict[str, Motion]] = {
     },
     "barbell_row": {
         "torso": motion((0, 0, 0), (10, 0, 0)),
-        **sym("upper_arm", (-100, 0, 0), (60, 0, 0)),
-        **sym("forearm", (-20, 0, 0), (-60, 0, 0)),
+        **sym("upper_arm", (-45, 0, 0), (30, 0, 0)),
+        **sym("forearm", (0, 0, 0), (-140, 0, 0)),
     },
     "dumbbell_row": {
         "torso": motion((0, 0, 0), (6, 0, 0)),
@@ -515,8 +515,8 @@ STYLE_MOTION: Dict[str, Dict[str, Motion]] = {
     },
     "lat_pulldown": {
         "torso": motion((0, 0, 0), (6, 0, 0)),
-        **sym("upper_arm", (-150, 0, 0), (56, 0, 0)),
-        **sym("forearm", (-15, 0, 0), (-70, 0, 0)),
+        **sym("upper_arm", (180, 0, 0), (-200, 0, 0)),
+        **sym("forearm", (0, 0, 0), (-110, 0, 0)),
         **sym("upper_leg", (-72, 0, 0), (0, 0, 0)),
         **sym("shin", (72, 0, 0), (0, 0, 0)),
     },
@@ -530,10 +530,10 @@ STYLE_MOTION: Dict[str, Dict[str, Motion]] = {
         **sym("forearm", (-80, 0, 0), (72, 0, 0)),
     },
     "face_pull": {
-        "upper_arm_L": motion((-70, 0, -18), (20, 0, 8)),
-        "upper_arm_R": motion((-70, 0, 18), (22, 0, -8)),
-        "forearm_L": motion((-40, 0, -20), (62, 0, 26)),
-        "forearm_R": motion((-40, 0, 20), (64, 0, -26)),
+        "upper_arm_L": motion((-100, 0, -18), (30, 0, 8)),
+        "upper_arm_R": motion((-100, 0, 18), (30, 0, -8)),
+        "forearm_L": motion((0, 0, -20), (-140, 0, 26)),
+        "forearm_R": motion((0, 0, 20), (-140, 0, -26)),
     },
     "plank": {
         # Forearms flat on the mat, toes planted, body in one straight line.
@@ -684,9 +684,9 @@ EXERCISES: Tuple[Exercise, ...] = (
 )
 
 SPECIAL_ATTACH: Dict[str, Tuple[str, str, Vec3]] = {
-    "back_squat": ("torso", "barbell", (0.0, 0.30, -0.30)),
+    "back_squat": ("torso", "barbell", (0.0, 0.40, -0.15)),
     "front_squat": ("torso", "barbell", (0.0, 0.38, 0.20)),
-    "goblet_squat": ("torso", "dumbbell", (0.0, 0.32, 0.34)),
+    "goblet_squat": ("torso", "dumbbell", (0.0, 0.30, 0.24)),
     "good_morning": ("torso", "barbell", (0.0, 0.45, -0.10)),
     "hip_thrust": ("pelvis", "barbell", (0.0, 0.0, 0.0)),
     "leg_press": ("torso", "none", (0.0, 0.0, 0.0)),
