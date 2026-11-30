@@ -12,7 +12,7 @@
     <string name="nav_workouts">Workouts</string>
     <string name="nav_squad">Squad</string>
     <string name="nav_you">You</string>
-    <string name="nav_start">Start a workout</string>
+    <string name="nav_start">Open start options</string>
     <string name="nav_dismiss_start_menu">Dismiss start menu</string>
     <string name="nav_start_scheduled">Start Scheduled</string>
     <string name="nav_quick_workout">Quick Workout</string>
