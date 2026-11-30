@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, notInArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -27,6 +27,7 @@ import type { Env } from "../env";
 import { buildGamificationSnapshot, isoWeekKey, isoWeekRange } from "../gamification";
 import { buildMilestoneCards } from "../milestones";
 import type { AuthVariables } from "../middleware/auth";
+import { effectivePrivacy, resolvePrivacyWinner } from "../privacy";
 import {
   buildActivityDraft,
   formatInvitationActivity,
@@ -41,6 +42,9 @@ type AppEnv = { Bindings: Env; Variables: AuthVariables };
 
 /** D1 accepts at most 100 bound parameters; leave headroom for the user id. */
 const D1_IN_VALUES_LIMIT = 90;
+
+/** Client clocks are tolerated, but a far-future privacy toggle is rejected. */
+const MAX_PRIVACY_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 function chunkValues<T>(values: T[], size = D1_IN_VALUES_LIMIT): T[][] {
   const chunks: T[][] = [];
@@ -239,7 +243,12 @@ apiRoutes.post("/sync", async (c) => {
         failed.push({ id: entry.id, error: "invalid_privacy_payload" });
         continue;
       }
-      parsedPrivacy.set(entry.id, parsed.data);
+      const updatedAt = parsed.data.updatedAt ?? entry.createdAt;
+      if (updatedAt > now + MAX_PRIVACY_FUTURE_SKEW_MS) {
+        failed.push({ id: entry.id, error: "future_privacy_timestamp" });
+        continue;
+      }
+      parsedPrivacy.set(entry.id, { ...parsed.data, updatedAt });
     } else if (entry.entityType === "workout_invitation") {
       const parsed = workoutInvitationSchema.safeParse(entry.payload);
       if (!parsed.success) {
@@ -319,21 +328,25 @@ apiRoutes.post("/sync", async (c) => {
 
   // Privacy is read from D1, never from the client, so stealth survives a
   // reconnect and cannot be bypassed by a crafted socket frame.
-  const privacyByUser = new Map<string, boolean>();
-  const privacyUserIds = [
-    ...new Set([
-      userId,
-      ...[...parsedInvitations.values()].map((invitation) => invitation.toUserId),
-    ]),
-  ];
-  if (privacyUserIds.length > 0) {
-    const rows = await db
-      .select({ id: users.id, stealth: users.privacyStealthMode })
-      .from(users)
-      .where(inArray(users.id, privacyUserIds));
-    for (const row of rows) privacyByUser.set(row.id, row.stealth);
-  }
-  const isStealth = (id: string): boolean => privacyByUser.get(id) ?? false;
+  const privacyRows = await db
+    .select({ stealth: users.privacyStealthMode, updatedAt: users.updatedAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  const persistedPrivacyRow = privacyRows[0];
+  const persistedPrivacy = {
+    stealth: persistedPrivacyRow?.stealth ?? false,
+    updatedAt: persistedPrivacyRow?.updatedAt ?? 0,
+  };
+  const privacyCandidates = [...parsedPrivacy.entries()].map(([entryId, privacy]) => ({
+    entryId,
+    updatedAt: privacy.updatedAt ?? now,
+    stealthMode: privacy.stealthMode,
+  }));
+  const winningPrivacy = resolvePrivacyWinner(privacyCandidates, persistedPrivacy);
+  // One effective value for the whole batch: a privacy toggle in this upload
+  // must suppress every activity emitted by the same upload.
+  const effectiveStealth = effectivePrivacy(privacyCandidates, persistedPrivacy);
 
   const existingInvitations = new Map<
     string,
@@ -435,18 +448,16 @@ apiRoutes.post("/sync", async (c) => {
       if (!squadId) continue;
       if (alreadySyncedEntryIds.has(entryId) || existingSessionIds.has(session.id)) continue;
 
-      const cards = buildMilestoneCards({
-        displayName,
-        sessionTitle: session.title,
-        sets: session.sets,
-        priorSetsJson,
-      });
-      for (const card of cards) {
-        pendingCards.push({ squadId, userId: card.userId, body: card.body });
-      }
-      const privacyUpdate = [...parsedPrivacy.values()].at(-1);
-      const senderStealth = privacyUpdate ? privacyUpdate.stealthMode : isStealth(userId);
-      if (!senderStealth) {
+      if (!effectiveStealth) {
+        const cards = buildMilestoneCards({
+          displayName,
+          sessionTitle: session.title,
+          sets: session.sets,
+          priorSetsJson,
+        });
+        for (const card of cards) {
+          pendingCards.push({ squadId, userId: card.userId, body: card.body });
+        }
         const totalVolumeKg = session.sets.reduce(
           (sum, set) => sum + set.reps * set.weightKg,
           0,
@@ -556,7 +567,7 @@ apiRoutes.post("/sync", async (c) => {
           })
           .onConflictDoNothing(),
       );
-      if (!isStealth(userId)) {
+      if (!effectiveStealth) {
         activityDrafts.push(
           buildActivityDraft({
             entityId: challenge.id,
@@ -593,7 +604,7 @@ apiRoutes.post("/sync", async (c) => {
           })
           .onConflictDoNothing(),
       );
-      if (!isStealth(userId)) {
+      if (!effectiveStealth) {
         activityDrafts.push(
           buildActivityDraft({
             entityId: goal.id,
@@ -634,7 +645,7 @@ apiRoutes.post("/sync", async (c) => {
           })
           .onConflictDoNothing(),
       );
-      if (!isStealth(userId)) {
+      if (!effectiveStealth) {
         activityDrafts.push(
           buildActivityDraft({
             entityId: battle.id,
@@ -651,12 +662,24 @@ apiRoutes.post("/sync", async (c) => {
     } else if (entry.entityType === "privacy_settings") {
       const privacy = parsedPrivacy.get(entry.id);
       if (!privacy) continue;
-      statements.push(
-        db
-          .update(users)
-          .set({ privacyStealthMode: privacy.stealthMode, updatedAt: privacy.updatedAt ?? now })
-          .where(eq(users.id, userId)),
-      );
+      // Only the newest valid entry wins, and the D1 predicate prevents a
+      // concurrent older request from rewinding the toggle.
+      if (
+        winningPrivacy?.entryId === entry.id &&
+        (privacy.updatedAt ?? 0) > persistedPrivacy.updatedAt
+      ) {
+        statements.push(
+          db
+            .update(users)
+            .set({ privacyStealthMode: privacy.stealthMode, updatedAt: privacy.updatedAt ?? now })
+            .where(
+              and(
+                eq(users.id, userId),
+                lt(users.updatedAt, privacy.updatedAt ?? now),
+              ),
+            ),
+        );
+      }
     } else if (entry.entityType === "workout_invitation") {
       const invitation = parsedInvitations.get(entry.id);
       if (!invitation) continue;
@@ -686,7 +709,7 @@ apiRoutes.post("/sync", async (c) => {
           })
           .onConflictDoNothing(),
       );
-      if (!isStealth(invitation.toUserId)) {
+      if (!effectiveStealth) {
         activityDrafts.push(
           buildActivityDraft({
             entityId: invitation.id,
@@ -719,7 +742,7 @@ apiRoutes.post("/sync", async (c) => {
           .set({ status: response.response, respondedAt: response.respondedAt })
           .where(eq(workoutInvitations.id, invitation.id)),
       );
-      if (!isStealth(userId)) {
+      if (!effectiveStealth) {
         activityDrafts.push(
           buildActivityDraft({
             entityId: `response:${invitation.id}`,
