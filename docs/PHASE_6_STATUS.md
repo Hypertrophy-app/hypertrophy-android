@@ -7,18 +7,14 @@ and the remaining Quality of Life items. Phase 5 is closed and documented in
 ## Current status
 
 All Phase 6 implementation slices are code-complete: the local 3D form viewer, smart reminders,
-Health Connect reads, two-way sync, fuller calendar, and host preset editor. Automated Android unit
-tests and `assembleDebug` pass on the current source state. Final phase sign-off remains blocked
-because the backend verification toolchain is unavailable on this workstation, and manual 3D viewer
-visual confirmation is still pending.
+Health Connect reads, two-way sync, fuller calendar, and host preset editor. Android unit tests and
+`assembleDebug` pass on the latest audited source state. Final phase sign-off remains pending manual
+3D visual confirmation on device. Backend verification is blocked in environments without Node/npm.
 
-Prepared APK:
+Debug APK artifact (local build output, not committed):
 
-- Path: `C:\Users\Gowtham\Desktop\hypertrophy-android\android\app\build\outputs\apk\debug\app-debug.apk`
-- SHA-256: `8A425C8E58EDC3EAF6784FFF34F9365B54BA94B6B573ECD7B44A608BCCE6E86A`
-
-The earlier device handoff record is retained in the verification log below. The current APK has not
-been installed on a device in this session.
+- Path: `android/app/build/outputs/apk/debug/app-debug.apk`
+- Refresh the SHA-256 after rebuilding; do not treat historical hashes as release identity.
 
 ## Scope of the 3D slice
 
@@ -39,8 +35,7 @@ been installed on a device in this session.
 ## External tooling used
 
 - SceneView `4.76.0` is Apache-2.0 and fetched through Maven/Gradle.
-- Android SDK Platform `37.0` and Build-Tools `37.0.0` are installed with the local `sdkmanager`
-  under the Kaadz workstation SDK.
+- Android SDK Platform `37.0` and Build-Tools `37.0.0` are installed with the local `sdkmanager`.
 - Gradle `9.6.0` and AGP `9.4.0` are fetched by the Gradle wrapper from official repositories.
 - GLB assets are generated locally by `tools/generate_exercise_models.py`; no third-party asset is
   downloaded.
