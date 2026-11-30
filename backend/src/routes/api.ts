@@ -406,6 +406,10 @@ apiRoutes.post("/sync", async (c) => {
       .where(inArray(challenges.id, ids));
     for (const row of rows) challengeSquads.set(row.id, row.squadId);
   }
+  // A batch may create a challenge and report progress for it together.
+  for (const challenge of parsedChallenges.values()) {
+    challengeSquads.set(challenge.id, challenge.squadId);
+  }
 
   const pendingCards: { squadId: string; userId: string; body: string }[] = [];
   const activityDrafts: ReturnType<typeof buildActivityDraft>[] = [];
