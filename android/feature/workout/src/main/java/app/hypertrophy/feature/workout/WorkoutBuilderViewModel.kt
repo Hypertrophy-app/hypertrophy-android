@@ -486,26 +486,11 @@ class WorkoutBuilderViewModel @Inject constructor(
         _scheduleNotice.value = null
     }
 
-    /** Schedules the draft for today and asks the route to open the coach. */
+    /** Schedules the current draft for today and asks the route to open the coach. */
     fun startBuilderToday() {
-        val items = _builder.value
-        if (items.isEmpty()) return
+        if (_builder.value.isEmpty()) return
         viewModelScope.launch {
-            val entity = scheduledEntity(
-                id = UUID.randomUUID().toString(),
-                title = titleOrDefault(),
-                dayEpoch = LocalDate.now().toEpochDay(),
-                exercises = items.map { it.toPlanned() },
-                templateId = _editingTemplateId.value,
-                createdAt = System.currentTimeMillis(),
-            )
-            trainingDao.saveScheduledWithOutbox(
-                entry = entity,
-                outbox = PlannerOutboxBuilder.schedule(entity, "create"),
-            )
-            syncScheduler.syncNow()
-            reminderScheduler.reconcileNow(userId)
-            _startWorkoutId.value = entity.id
+            requestSchedule(LocalDate.now().toEpochDay(), ScheduleActionKind.PLAN_DRAFT)
         }
     }
 
@@ -513,23 +498,8 @@ class WorkoutBuilderViewModel @Inject constructor(
     fun startTemplateToday(templateId: String) {
         viewModelScope.launch {
             val template = trainingDao.findTemplate(templateId) ?: return@launch
-            val exercises = WorkoutPlanCodec.decode(template.exercisesJson)
-            if (exercises.isEmpty()) return@launch
-            val entity = scheduledEntity(
-                id = UUID.randomUUID().toString(),
-                title = template.title,
-                dayEpoch = LocalDate.now().toEpochDay(),
-                exercises = exercises,
-                templateId = template.id,
-                createdAt = System.currentTimeMillis(),
-            )
-            trainingDao.saveScheduledWithOutbox(
-                entry = entity,
-                outbox = PlannerOutboxBuilder.schedule(entity, "create"),
-            )
-            syncScheduler.syncNow()
-            reminderScheduler.reconcileNow(userId)
-            _startWorkoutId.value = entity.id
+            if (WorkoutPlanCodec.decode(template.exercisesJson).isEmpty()) return@launch
+            requestSchedule(LocalDate.now().toEpochDay(), ScheduleActionKind.PLAN_DRAFT, sourceId = templateId)
         }
     }
 
@@ -595,7 +565,9 @@ class WorkoutBuilderViewModel @Inject constructor(
         val now = System.currentTimeMillis()
         return when (kind) {
             ScheduleActionKind.PLAN_DRAFT -> {
-                val exercises = _builder.value.map { it.toPlanned() }
+                val template = sourceId?.let { trainingDao.findTemplate(it) }
+                val exercises = (template?.exercisesJson?.let { WorkoutPlanCodec.decode(it) }
+                    ?: _builder.value.map { it.toPlanned() })
                 if (exercises.isEmpty()) {
                     _scheduleNotice.value = ScheduleNotice.EMPTY_DRAFT
                     null
@@ -603,10 +575,10 @@ class WorkoutBuilderViewModel @Inject constructor(
                     PendingSchedule(
                         kind = kind,
                         dayEpoch = dayEpoch,
-                        sourceId = null,
-                        title = titleOrDefault(),
+                        sourceId = sourceId,
+                        title = template?.title ?: titleOrDefault(),
                         exercises = exercises,
-                        templateId = _editingTemplateId.value,
+                        templateId = template?.id ?: _editingTemplateId.value,
                         createdAt = now,
                     )
                 }
