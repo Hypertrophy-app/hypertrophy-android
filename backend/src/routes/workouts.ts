@@ -1,9 +1,9 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { createDb } from "../db/client";
-import { syncOutbox, workoutSessions } from "../db/schema";
+import { squadMembers, syncOutbox, workoutSessions } from "../db/schema";
 import { ensureUser } from "../db/users";
 import type { Env } from "../env";
 import type { AuthVariables } from "../middleware/auth";
@@ -71,21 +71,44 @@ workoutRoutes.post("/sessions", async (c) => {
   const db = createDb(c.env.DB);
   await ensureUser(db, userId, now);
 
+  const [existing] = await db
+    .select({ userId: workoutSessions.userId })
+    .from(workoutSessions)
+    .where(eq(workoutSessions.id, session.id))
+    .limit(1);
+  if (existing && existing.userId !== userId) {
+    return c.json({ error: "not_owner" }, 403);
+  }
+
+  let squadId: string | null = null;
+  if (session.squadId) {
+    const [membership] = await db
+      .select({ squadId: squadMembers.squadId })
+      .from(squadMembers)
+      .where(
+        and(eq(squadMembers.squadId, session.squadId), eq(squadMembers.userId, userId)),
+      )
+      .limit(1);
+    squadId = membership?.squadId ?? null;
+  }
+
+  const values = {
+    title: session.title,
+    startedAt: session.startedAt,
+    endedAt: session.completedAt,
+    totalVolumeKg,
+    setsJson,
+  };
+
   await db.batch([
     db
       .insert(workoutSessions)
-      .values({
-        id: session.id,
-        userId,
-        squadId: session.squadId ?? null,
-        title: session.title,
-        startedAt: session.startedAt,
-        endedAt: session.completedAt,
-        totalVolumeKg,
-        setsJson,
-        createdAt: now,
-      })
+      .values({ id: session.id, userId, squadId, ...values, createdAt: now })
       .onConflictDoNothing(),
+    db
+      .update(workoutSessions)
+      .set(values)
+      .where(and(eq(workoutSessions.id, session.id), eq(workoutSessions.userId, userId))),
     db.insert(syncOutbox).values({
       id: crypto.randomUUID(),
       userId,
