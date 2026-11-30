@@ -75,8 +75,10 @@ Status after Phase 5: Social Fitness and Friend Groups is complete with 10 compl
 56 complete, 4 partial, 2 missing.
 
 Status after Phase 6 implementation: Quality of life is 10 complete, 0 partial, 0 missing, which
-brings the core total to 62 complete, 0 partial, 0 missing. Final Phase 6 sign-off is still pending
-backend verification and manual 3D viewer confirmation.
+brings the core total to 62 complete, 0 partial, 0 missing. Phase 6 implementation is complete
+and the debug APK has been installed and launched on device; final sign-off remains pending manual
+3D visual confirmation. Backend verification commands are blocked in environments without Node/npm.
+Phase 7, Future Expansion, is not started.
 
 ### UI and UX
 
@@ -179,8 +181,9 @@ section 6 exit with code 0. Do not start the next phase early.
 5. Phase 4, Challenges and Gamification, complete.
 6. Phase 5, Social Fitness and Friend Groups, complete.
 7. Phase 6, Quality of Life, including 3D form viewer, reminders, Health Connect reads, and sync.
-   Implementation complete; final sign-off pending backend verification and manual viewer checks.
-8. Phase 7, Future Expansion.
+   Implementation complete; final sign-off pending manual 3D visual confirmation and backend
+   verification in a Node-enabled environment.
+8. Phase 7, Future Expansion. Not started; define acceptance criteria before implementation.
 
 Social is deliberately later than gamification because gamification supplies challenges, milestones,
 and rankings that the social layer consumes. The 3D viewer is in Phase 6 because it needs the
@@ -366,12 +369,11 @@ cd ..\android
 .\gradlew.bat assembleDebug
 ```
 
-Environment note for 2026-11-29: the Android SDK is installed at
-`C:\Users\balaj\AppData\Local\Android\Sdk` and JDK 21 at `C:\Program Files\Java\jdk-21`.
-`android/local.properties` was created locally with the SDK path and is gitignored; it must not be
-committed. `backend/node_modules` was installed with `npm ci`. Phase 6 installed
-`platforms;android-37.0` and `build-tools;37.0.0`; CI installs the same packages and uses JDK 21,
-matching `compileSdk = 37`, Gradle `9.6.0`, AGP `9.4.0`, and JVM target `21`.
+Environment note: Android builds require a local JDK 21 and Android SDK with
+`platforms;android-37.0` and `build-tools;37.0.0`. `android/local.properties` is machine-local and
+gitignored. CI installs the same SDK packages and uses JDK 21, matching `compileSdk = 37`, Gradle
+`9.6.0`, AGP `9.4.0`, and JVM target `21`. Backend verification requires Node/npm for
+`npx tsc --noEmit` and `npx wrangler deploy --dry-run`.
 
 ## 7. Progress log
 
