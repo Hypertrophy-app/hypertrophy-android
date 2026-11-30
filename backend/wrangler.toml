@@ -26,6 +26,7 @@ new_sqlite_classes = ["SquadRoomDO"]
 
 [vars]
 ENVIRONMENT = "production"
+CORS_ALLOWED_ORIGINS = "https://hypertrophy-api.watchllm.workers.dev"
 # No custom domain is owned yet, so the Worker is served from its workers.dev
 # host. This is the only origin that can legitimately produce an azp claim;
 # Clerk native tokens omit azp entirely, so the check never fires for the app.

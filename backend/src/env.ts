@@ -8,5 +8,6 @@ export interface Env {
   CLERK_PUBLISHABLE_KEY: string;
   CLERK_JWT_KEY: string;
   CLERK_AUTHORIZED_PARTIES?: string;
+  CORS_ALLOWED_ORIGINS?: string;
   ENVIRONMENT: string;
 }

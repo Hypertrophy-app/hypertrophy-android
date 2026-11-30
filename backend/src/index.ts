@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { and, eq } from "drizzle-orm";
 
+import { isAllowedOrigin } from "./cors";
 import { createDb } from "./db/client";
 import { squadMembers, users } from "./db/schema";
 import { SquadRoomDO } from "./durable-objects/SquadRoomDO";
@@ -13,13 +14,16 @@ import { assetRoutes } from "./routes/assets";
 import { squadRoutes } from "./routes/squads";
 import { workoutRoutes } from "./routes/workouts";
 
-const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
+type AppEnv = { Bindings: Env; Variables: AuthVariables };
+
+const app = new Hono<AppEnv>();
 
 app.use("*", logger());
 app.use(
   "/v1/*",
   cors({
-    origin: (origin) => origin,
+    origin: (origin, c) =>
+      isAllowedOrigin(origin, c.env, new URL(c.req.url).origin) ? origin : undefined,
     allowHeaders: ["Authorization", "Content-Type"],
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     maxAge: 600,
@@ -28,7 +32,8 @@ app.use(
 app.use(
   "/api/*",
   cors({
-    origin: (origin) => origin,
+    origin: (origin, c) =>
+      isAllowedOrigin(origin, c.env, new URL(c.req.url).origin) ? origin : undefined,
     allowHeaders: ["Authorization", "Content-Type"],
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     maxAge: 600,
