@@ -49,6 +49,7 @@ import app.hypertrophy.feature.coach.voice.VoiceCoach
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -118,6 +119,9 @@ private data class ActiveExercise(
     val tempoTarget: TempoTarget,
 )
 
+/** Wrapper that lets the concurrent cache store a known "no record" result. */
+private data class RecordCacheEntry(val record: PersonalRecordEntity?)
+
 /** Immutable inputs captured when a session ends. */
 private data class SessionSnapshot(
     val sets: List<CompletedSet>,
@@ -142,7 +146,8 @@ class CoachViewModel @Inject constructor(
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
     private val lock = Any()
-    private val personalRecordCache = mutableMapOf<String, PersonalRecordEntity?>()
+    // Written from viewModelScope and read from the MediaPipe result thread.
+    private val personalRecordCache = ConcurrentHashMap<String, RecordCacheEntry>()
     private val _state = MutableStateFlow(CoachUiState())
     val state: StateFlow<CoachUiState> = _state.asStateFlow()
 
@@ -253,7 +258,8 @@ class CoachViewModel @Inject constructor(
     fun onPoseFrame(frame: PoseFrame) {
         synchronized(lock) {
             val current = _state.value
-            if (!current.planLoaded || current.recap != null) return
+            // Rest is not part of a set: rep state must not accumulate while the timer runs.
+            if (!current.planLoaded || current.recap != null || current.isResting) return
 
             if (sessionStartedAtMs == 0L) {
                 sessionStartedAtMs = System.currentTimeMillis()
@@ -915,7 +921,7 @@ class CoachViewModel @Inject constructor(
                 queue = queueItems(),
             )
         }
-        val previous = personalRecordCache[active.exerciseId]
+        val previous = personalRecordCache[active.exerciseId]?.record
         val isPr = PersonalRecordMath.isNewRecord(
             previous = previous,
             topWeightKg = set.weightKg,
@@ -976,8 +982,14 @@ class CoachViewModel @Inject constructor(
         }
         if (advanceTo != null && advanceTo in plan.indices) {
             applyActiveExercise(advanceTo, announce = true)
-        } else if (announceCompletion) {
-            voiceCoach.announce("Rest complete. Next set.")
+        } else {
+            // The next set starts with clean rep, fault, score, and recognition state.
+            resetTracking()
+            recognition.reset()
+            formScoreTracker.reset()
+            if (announceCompletion) {
+                voiceCoach.announce("Rest complete. Next set.")
+            }
         }
         if (!announceCompletion) {
             voiceCoach.announce("Rest skipped.")
@@ -1041,8 +1053,9 @@ class CoachViewModel @Inject constructor(
     private fun cachePersonalRecords(exercises: List<ActiveExercise>) {
         viewModelScope.launch {
             exercises.forEach { exercise ->
-                personalRecordCache[exercise.exerciseId] =
-                    workoutDao.findPersonalRecord(userId, exercise.exerciseId)
+                personalRecordCache[exercise.exerciseId] = RecordCacheEntry(
+                    workoutDao.findPersonalRecord(userId, exercise.exerciseId),
+                )
             }
         }
     }
