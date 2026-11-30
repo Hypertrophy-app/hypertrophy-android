@@ -49,7 +49,16 @@ squadRoutes.post("/", async (c) => {
   const userId = c.get("userId");
   const id = crypto.randomUUID();
   const now = Date.now();
-  const inviteCode = crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
+  let inviteCode = crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await db
+      .select({ id: squads.id })
+      .from(squads)
+      .where(eq(squads.inviteCode, inviteCode))
+      .limit(1);
+    if (existing.length === 0) break;
+    inviteCode = crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
+  }
   await ensureUser(db, userId, now);
 
   await db.batch([
