@@ -9,12 +9,21 @@ import {
   formatWorkoutActivity,
   isOpenInvitation,
   normalizeInvitationStatus,
+  opaqueActivityKey,
   visiblePresence,
 } from "./social";
 
 describe("social helpers", () => {
   it("builds stable activity ids", () => {
     expect(activityId("workout_session", "session-1")).toBe("workout_session:session-1");
+  });
+
+  it("derives opaque keys that hide session ids", () => {
+    const key = opaqueActivityKey("user-1", 42, "Back Squat", 5, 1000);
+    expect(key).toMatch(/^[0-9a-f]{16}$/);
+    expect(opaqueActivityKey("user-1", "session-1")).not.toContain("session-1");
+    expect(opaqueActivityKey("user-1", 42, "Back Squat", 5, 1000)).toBe(key);
+    expect(opaqueActivityKey("user-1", 43, "Back Squat", 5, 1000)).not.toBe(key);
   });
 
   it("hides active presence and live sets in stealth mode", () => {

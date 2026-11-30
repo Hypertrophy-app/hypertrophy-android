@@ -22,13 +22,13 @@ import { buildGamificationSnapshot, isoWeekKey, isoWeekRange } from "../gamifica
 import { buildMilestoneCards } from "../milestones";
 import type { AuthVariables } from "../middleware/auth";
 import {
-  activityId,
   buildActivityDraft,
   formatInvitationActivity,
   formatNamedActivity,
   formatWorkoutActivity,
   isOpenInvitation,
   normalizeInvitationStatus,
+  opaqueActivityKey,
 } from "../social";
 
 type AppEnv = { Bindings: Env; Variables: AuthVariables };
@@ -460,7 +460,13 @@ apiRoutes.post("/sync", async (c) => {
         );
         activityDrafts.push(
           buildActivityDraft({
-            entityId: session.id,
+            entityId: opaqueActivityKey(
+              userId,
+              session.startedAt,
+              session.title,
+              session.sets.length,
+              totalVolumeKg,
+            ),
             squadId,
             userId,
             type: "workout_session",
@@ -471,7 +477,7 @@ apiRoutes.post("/sync", async (c) => {
               totalVolumeKg,
               setCount: session.sets.length,
             }),
-            payload: { sessionId: session.id },
+            payload: { totalVolumeKg, setCount: session.sets.length },
             createdAt: now,
           }),
         );

@@ -27,6 +27,25 @@ export function activityId(type: SquadActivityType, entityId: string): string {
   return `${type}:${entityId}`.slice(0, 120);
 }
 
+function fnv1a(input: string, seed: number): string {
+  let hash = seed >>> 0;
+  for (let index = 0; index < input.length; index++) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
+/**
+ * Turns a private entity id into a stable opaque key. Feed rows must be
+ * idempotent without publishing the underlying session id, which could be
+ * replayed against the sync endpoint by another squad member.
+ */
+export function opaqueActivityKey(...parts: Array<string | number>): string {
+  const input = parts.join("|");
+  return `${fnv1a(input, 0x811c9dc5)}${fnv1a(input, 0x9e3779b9)}`;
+}
+
 /** Stealth athletes are never shown as actively training or lifting. */
 export function visiblePresence(status: string, stealth: boolean): string {
   if (!stealth) return status;
