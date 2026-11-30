@@ -28,6 +28,7 @@ import { buildGamificationSnapshot, isoWeekKey, isoWeekRange } from "../gamifica
 import { buildMilestoneCards } from "../milestones";
 import type { AuthVariables } from "../middleware/auth";
 import { effectivePrivacy, resolvePrivacyWinner } from "../privacy";
+import { isSupportedOutboxEntity, OPAQUE_OUTBOX_ENTITIES } from "../syncEntities";
 import {
   buildActivityDraft,
   formatInvitationActivity,
@@ -209,6 +210,10 @@ apiRoutes.post("/sync", async (c) => {
   const parsedProgress = new Map<string, z.infer<typeof challengeProgressSchema>>();
   const parsedHealth = new Map<string, z.infer<typeof healthSummarySchema>>();
   for (const entry of entries) {
+    if (!isSupportedOutboxEntity(entry.entityType)) {
+      failed.push({ id: entry.id, error: "unsupported_entity_type" });
+      continue;
+    }
     if (entry.entityType === "workout_session") {
       const parsed = sessionPayloadSchema.safeParse(entry.payload);
       if (!parsed.success) {
@@ -821,6 +826,11 @@ apiRoutes.post("/sync", async (c) => {
             },
           }),
       );
+    } else if (OPAQUE_OUTBOX_ENTITIES.has(entry.entityType)) {
+      // The durable outbox row written above is the backup for planner data.
+    } else {
+      failed.push({ id: entry.id, error: "unsupported_entity_type" });
+      continue;
     }
 
     synced.push(entry.id);
