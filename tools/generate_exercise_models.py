@@ -24,7 +24,10 @@ Motion = Tuple[Euler, Euler, Weights]
 REPO_ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = REPO_ROOT / "android" / "feature" / "workout" / "src" / "main" / "assets" / "models"
 
-TIMES: Weights = (0.0, 0.6, 1.2, 1.8, 2.4)
+# Joint angles are authored at five poses, then sampled densely so root grounding holds between
+# the authored keyframes as well as at them.
+AUTHORED_TIMES: Weights = (0.0, 0.6, 1.2, 1.8, 2.4)
+TIMES: Tuple[float, ...] = tuple(index * 0.15 for index in range(17))
 BELL: Weights = (0.0, 0.5, 1.0, 0.5, 0.0)
 REVERSE: Weights = (1.0, 0.5, 0.0, 0.5, 1.0)
 DOUBLE: Weights = (0.0, 1.0, 0.0, 1.0, 0.0)
@@ -301,6 +304,23 @@ def materials(highlight: bool, target_parts: set[str]) -> Tuple[List[dict], Dict
     for part in ("torso", "pelvis", "upper_arm", "forearm", "upper_leg", "shin", "hand", "foot"):
         indices[part] = indices["target"] if part in target_parts else indices["body"]
     return result, indices
+
+
+def sample_weights(weights: Weights) -> Tuple[float, ...]:
+    """Interpolate authored weights across the denser animation timeline."""
+    result: List[float] = []
+    for time in TIMES:
+        for index in range(len(AUTHORED_TIMES) - 1):
+            if time <= AUTHORED_TIMES[index + 1]:
+                span = AUTHORED_TIMES[index + 1] - AUTHORED_TIMES[index]
+                fraction = (time - AUTHORED_TIMES[index]) / span
+                result.append(
+                    weights[index] * (1.0 - fraction) + weights[index + 1] * fraction
+                )
+                break
+        else:
+            result.append(weights[-1])
+    return tuple(result)
 
 
 def motion(rest: Euler, delta: Euler, weights: Weights = BELL) -> Motion:
@@ -735,15 +755,16 @@ def motion_frames(profile: str, style: str) -> Tuple[Dict[str, Euler], ...]:
     for index in range(len(TIMES)):
         frame: Dict[str, Euler] = {name: (0.0, 0.0, 0.0) for name in JOINT_NAMES}
         for name, (rest, delta, weights) in motions.items():
-            weight = weights[index]
+            weight = sample_weights(weights)[index]
             frame[name] = tuple(rest[axis] + delta[axis] * weight for axis in range(3))  # type: ignore[assignment]
         frames.append(frame)
     return tuple(frames)
 
 
 def profile_plan(profile: str) -> Plan:
-    rotation: Euler = (-78.0, 0.0, 0.0) if profile == "horizontal_push" else (0.0, 0.0, 0.0)
-    contact = "back" if profile == "horizontal_push" else "feet"
+    is_push = profile == "horizontal_push"
+    rotation: Euler = (60.0, 0.0, 0.0) if is_push else (0.0, 0.0, 0.0)
+    contact = "front" if is_push else "feet"
     equipment = "barbell" if profile in {"vertical_push", "pull"} else "bodyweight"
     return Plan(
         label=f"exercise_{profile} profile",
@@ -754,9 +775,10 @@ def profile_plan(profile: str) -> Plan:
         root_rotation=rotation,
         contact=contact,
         contact_height=0.0,
-        pose_frames=motion_frames(profile, "profile"),
-        props=("high_bar",) if profile == "pull" else (),
+        pose_frames=motion_frames(profile, "push_up" if is_push else "profile"),
+        props=("mat",) if is_push else (("high_bar",) if profile == "pull" else ()),
         extras={"kinematicProfile": profile.upper(), "variant": "profile_fallback"},
+        balance_root=is_push,
     )
 
 
@@ -811,7 +833,7 @@ FOOT_BOTTOM_CORNERS: Tuple[Vec3, ...] = (
     (-0.06, -0.035, 0.13),
     (0.06, -0.035, 0.13),
 )
-HAND_BOTTOM: Vec3 = (0.0, -0.055, 0.0)
+HAND_RADIUS = 0.055
 BACK_PROBES: Tuple[Tuple[str, Vec3], ...] = (
     ("torso", (0.0, 0.23, -0.17)),
     ("pelvis", (0.0, 0.0, -0.12)),
@@ -860,9 +882,10 @@ def measure_contact(
         for side in ("L", "R")
         for corner in FOOT_BOTTOM_CORNERS
     ]
+    # Hands are spheres, so their lowest point is the centre minus the radius regardless of
+    # the forearm rotation. Rotating a local bottom offset made planted hands sink into the mat.
     hand_heights = [
-        transformed_point(world_positions, world_rotations, "hand_" + side, HAND_BOTTOM)[1]
-        for side in ("L", "R")
+        world_positions["hand_" + side][1] - HAND_RADIUS for side in ("L", "R")
     ]
     if contact == "feet":
         return min(foot_heights)
@@ -998,6 +1021,38 @@ def solve_plan(
     )
 
 
+def validate_grounding(
+    plan: Plan,
+    heights: Tuple[float, ...],
+    rotations: Tuple[Euler, ...],
+) -> None:
+    """Check every rendered frame, including the samples between authored poses."""
+    flat_feet = plan.contact in {"feet", "back", "seat"}
+    for index, (height, rotation) in enumerate(zip(heights, rotations)):
+        _, positions, world = solve_world(
+            plan.pose_frames[index], rotation, flat_feet, root_height=height
+        )
+        contact_height = measure_contact(positions, world, plan.contact)
+        if abs(contact_height - plan.contact_height) > 1e-4:
+            raise AssertionError(
+                f"{plan.label}: frame {index} contact {contact_height:.3f} "
+                f"does not match {plan.contact_height:.3f}"
+            )
+        lowest = min(
+            transformed_point(positions, world, "foot_" + side, corner)[1]
+            for side in ("L", "R")
+            for corner in FOOT_BOTTOM_CORNERS
+        )
+        lowest = min(
+            lowest,
+            *(positions["hand_" + side][1] - HAND_RADIUS for side in ("L", "R")),
+        )
+        if lowest < -0.01:
+            raise AssertionError(
+                f"{plan.label}: frame {index} has a contact point at {lowest:.3f}"
+            )
+
+
 def build_glb(plan: Plan, highlight: bool) -> bytes:
     palette, mat = materials(highlight, set(plan.target_parts))
     buffer = BufferBuilder()
@@ -1111,14 +1166,18 @@ def build_glb(plan: Plan, highlight: bool) -> bytes:
             seat = add_node("incline_seat", "incline_seat", (0.0, 0.48, 0.38))
             nodes[stage]["children"].extend([back, seat])
         elif prop == "mat":
-            nodes[stage]["children"].append(add_node("mat", "mat", (0.0, 0.01, 0.0)))
+            # The mat is 2 cm thick; sink it half its thickness so its top aligns with the floor
+            # plane used by the grounding solver.
+            nodes[stage]["children"].append(add_node("mat", "mat", (0.0, -0.01, 0.0)))
         elif prop == "parallel_bars":
             for x in (-0.34, 0.34):
                 nodes[stage]["children"].append(add_node("parallel_bar", "parallel_bar", (x, 1.02, 0.0)))
         elif prop == "wall":
-            nodes[stage]["children"].append(add_node("wall", "wall", (0.0, 1.20, -0.75)))
+            # Place the wall face at z = 0, where the inverted athlete's feet land.
+            nodes[stage]["children"].append(add_node("wall", "wall", (0.0, 1.20, -0.04)))
         elif prop == "high_bar":
-            nodes[stage]["children"].append(add_node("high_bar", "bar", (0.0, 2.12, 0.0), side_rotation))
+            # Hands track a narrow z band; put the bar through it instead of behind the athlete.
+            nodes[stage]["children"].append(add_node("high_bar", "bar", (0.0, 2.12, 0.19), side_rotation))
         elif prop == "machine":
             for x in (-0.52, 0.52):
                 nodes[stage]["children"].append(add_node("machine_frame", "machine_frame", (x, 0.75, 0.10)))
@@ -1307,7 +1366,7 @@ def validate_glb(data: bytes) -> dict:
     maximum = accessor.get("max")
     if minimum is None or maximum is None:
         raise AssertionError("root translation accessor has no bounds")
-    if minimum[1] < -0.5 or maximum[1] > 3.0:
+    if minimum[1] < -0.05 or maximum[1] > 2.0 or maximum[1] - minimum[1] > 1.0:
         raise AssertionError("root translation is outside the grounded range")
     binary_offset = 20 + json_length
     if binary_offset + 8 > len(data):
@@ -1326,6 +1385,8 @@ def main() -> None:
 
     for profile in PROFILES:
         plan = profile_plan(profile)
+        _, heights, rotations = solve_plan(plan)
+        validate_grounding(plan, heights, rotations)
         for suffix, highlight in (("", False), ("_target", True)):
             path = OUTPUT_DIR / f"exercise_{profile}{suffix}.glb"
             data = build_glb(plan, highlight)
@@ -1335,6 +1396,8 @@ def main() -> None:
 
     for exercise in EXERCISES:
         plan = exercise_plan(exercise)
+        _, heights, rotations = solve_plan(plan)
+        validate_grounding(plan, heights, rotations)
         for suffix, highlight in (("", False), ("_target", True)):
             path = OUTPUT_DIR / f"{exercise.exercise_id}{suffix}.glb"
             data = build_glb(plan, highlight)

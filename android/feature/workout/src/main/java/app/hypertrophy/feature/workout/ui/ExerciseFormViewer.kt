@@ -95,8 +95,9 @@ fun ExerciseFormViewer(
                 cameraManipulator = cameraManipulator,
                 isOpaque = false,
                 autoCenterContent = true,
-                autoFitContent = true,
-                framingPadding = 0.12f,
+                // Explicit orbit framing is used instead of autoFit: autoFit is disabled while a
+                // camera manipulator is active, so leaving it on gives a false sense of framing.
+                autoFitContent = false,
             ) {
                 if (loadState is ModelLoadState.Ready) {
                     ModelNode(

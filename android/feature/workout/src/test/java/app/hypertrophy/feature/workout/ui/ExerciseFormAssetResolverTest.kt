@@ -123,17 +123,24 @@ class ExerciseFormAssetResolverTest {
     }
 
     @Test
-    fun dedicatedModelsStayGroundedForTheWholeCycle() {
+    fun allModelsStayGroundedForTheWholeCycle() {
         val rootTranslation = Regex(
-            "\"componentType\":5126,\"count\":5,\"type\":\"VEC3\"," +
+            "\"componentType\":5126,\"count\":(\\d+),\"type\":\"VEC3\"," +
                 "\"min\":\\[([^\\]]+)\\],\"max\":\\[([^\\]]+)\\]",
         )
-        ExerciseCatalog.exercises.forEach { exercise ->
-            val file = File(modelsDirectory(), "${exercise.id}.glb")
+        val files = ExerciseCatalog.exercises.map { File(modelsDirectory(), "${it.id}.glb") } +
+            ExerciseFormAssetResolver.bundledProfiles.flatMap { profile ->
+                val slug = ExerciseFormAssetResolver.slugFor(profile)
+                listOf("exercise_$slug.glb", "exercise_${slug}_target.glb")
+                    .map { File(modelsDirectory(), it) }
+            }
+        files.forEach { file ->
             val match = rootTranslation.find(parseGlb(file).json)
             assertTrue("${file.name} has no bounded root translation", match != null)
-            val minY = match!!.groupValues[1].split(",")[1].toFloat()
-            val maxY = match.groupValues[2].split(",")[1].toFloat()
+            val frames = match!!.groupValues[1].toInt()
+            assertTrue("${file.name} has too few grounded samples: $frames", frames >= 9)
+            val minY = match.groupValues[2].split(",")[1].toFloat()
+            val maxY = match.groupValues[3].split(",")[1].toFloat()
             assertTrue("${file.name} sinks the root below the floor: $minY", minY >= -0.05f)
             assertTrue("${file.name} lifts the root too high: $maxY", maxY <= 2.0f)
             assertTrue("${file.name} root travel is implausible: $minY..$maxY", maxY - minY <= 1.0f)
