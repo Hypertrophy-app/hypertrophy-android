@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { createDb } from "../db/client";
 import { syncOutbox, workoutSessions } from "../db/schema";
+import { ensureUser } from "../db/users";
 import type { Env } from "../env";
 import type { AuthVariables } from "../middleware/auth";
 
@@ -68,6 +69,7 @@ workoutRoutes.post("/sessions", async (c) => {
   );
   const setsJson = JSON.stringify(session.sets);
   const db = createDb(c.env.DB);
+  await ensureUser(db, userId, now);
 
   await db.batch([
     db

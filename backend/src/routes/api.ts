@@ -8,6 +8,7 @@ import {
   toPrivateObjectKey,
 } from "../assetKeys";
 import { createDb } from "../db/client";
+import { ensureUser } from "../db/users";
 import {
   battles,
   challengeProgress,
@@ -174,19 +175,6 @@ export const apiRoutes = new Hono<AppEnv>();
 
 function newInviteCode(): string {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
-}
-
-async function ensureUser(db: ReturnType<typeof createDb>, userId: string): Promise<void> {
-  const now = Date.now();
-  await db
-    .insert(users)
-    .values({
-      id: userId,
-      displayName: userId,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing();
 }
 
 // Batch sync: one D1 batch per request.

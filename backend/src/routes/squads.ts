@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { createDb } from "../db/client";
 import { squadMembers, squads } from "../db/schema";
+import { ensureUser } from "../db/users";
 import type { Env } from "../env";
 import type { AuthVariables } from "../middleware/auth";
 
@@ -49,6 +50,7 @@ squadRoutes.post("/", async (c) => {
   const id = crypto.randomUUID();
   const now = Date.now();
   const inviteCode = crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
+  await ensureUser(db, userId, now);
 
   await db.batch([
     db.insert(squads).values({ id, name: parsed.data.name, inviteCode, ownerId: userId, createdAt: now }),
