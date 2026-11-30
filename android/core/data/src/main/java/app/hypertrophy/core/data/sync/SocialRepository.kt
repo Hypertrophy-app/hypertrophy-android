@@ -80,14 +80,9 @@ data class SocialSnapshotDto(
     val session: HostSessionDto? = null,
 )
 
-data class SocialRefreshResult(
-    val newActivities: List<SquadActivityEntity> = emptyList(),
-)
-
 /**
  * Network boundary for Phase 5. The snapshot is written to Room before this
- * returns; callers may use [SocialRefreshResult.newActivities] only to raise a
- * local notification, never to render state directly.
+ * returns; UI state must observe Room, never the network response.
  */
 @Singleton
 class SocialRepository @Inject constructor(
@@ -97,9 +92,9 @@ class SocialRepository @Inject constructor(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun refresh(squadId: String, userId: String): Result<SocialRefreshResult> = runCatching {
+    suspend fun refresh(squadId: String, userId: String): Result<Unit> = runCatching {
         if (tokenProvider.currentToken().isNullOrBlank()) {
-            return@runCatching SocialRefreshResult()
+            return@runCatching
         }
 
         val response = httpClient.get("${HypertrophyApi.BASE_URL}/api") {
@@ -125,18 +120,9 @@ class SocialRepository @Inject constructor(
             },
         )
 
-        val existingIds = snapshot.activities
-            .map { it.id }
-            .takeIf { it.isNotEmpty() }
-            ?.let { dao.existingActivityIds(it) }
-            ?.toSet()
-            ?: emptySet()
-        val newActivities = snapshot.activities
-            .filter { it.id !in existingIds }
-            .map { activity -> activity.toEntity(squadId) }
-        if (newActivities.isNotEmpty()) {
-            dao.insertActivities(newActivities)
-        }
+        dao.insertActivities(
+            snapshot.activities.map { activity -> activity.toEntity(squadId) },
+        )
 
         dao.upsertInvitations(
             snapshot.invitations.map { invitation -> invitation.toEntity(squadId) },
@@ -155,7 +141,6 @@ class SocialRepository @Inject constructor(
             )
         }
 
-        SocialRefreshResult(newActivities = newActivities)
     }
 
     private fun SocialActivityDto.toEntity(squadId: String) = SquadActivityEntity(

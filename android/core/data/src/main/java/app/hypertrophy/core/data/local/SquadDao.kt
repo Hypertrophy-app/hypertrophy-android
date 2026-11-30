@@ -75,30 +75,37 @@ interface SquadDao {
     suspend fun deleteSquadsByIds(squadIds: List<String>)
 
     /**
-     * Replaces the local squad cache with one complete server snapshot.
+     * Replaces the local squad cache with a server snapshot.
      *
-     * [squads] is every squad the user belongs to and [members] the complete
-     * roster for those squads. Rows for squads the user left are removed, and
-     * cached squads missing from the snapshot are garbage collected only when
-     * no member row still references them. Not suitable for partial pages.
+     * [squads] is every squad the user belongs to. When [completeRoster] is true,
+     * [members] is the complete roster for those squads and stale member rows are
+     * removed. When false, the snapshot only reconciles the current user's
+     * memberships and preserves cached teammate rows from social snapshots.
      */
     @Transaction
     suspend fun refreshSquadsForUser(
         userId: String,
         squads: List<SquadEntity>,
         members: List<SquadMemberEntity>,
+        completeRoster: Boolean = true,
     ) {
         val freshSquadIds = squads.map { it.id }.distinct()
         val cachedSquadIds = cachedSquadIdsForUser(userId)
 
         upsertSquads(squads)
 
-        if (freshSquadIds.isNotEmpty()) {
-            // Replace rosters so departed members stop showing up.
-            deleteSquadMembers(freshSquadIds)
-        }
         val freshSquadIdSet = freshSquadIds.toSet()
-        upsertSquadMembers(members.filter { it.squadId in freshSquadIdSet })
+        if (completeRoster) {
+            if (freshSquadIds.isNotEmpty()) {
+                // Replace rosters so departed members stop showing up.
+                deleteSquadMembers(freshSquadIds)
+            }
+            upsertSquadMembers(members.filter { it.squadId in freshSquadIdSet })
+        } else {
+            upsertSquadMembers(
+                members.filter { it.squadId in freshSquadIdSet && it.userId == userId },
+            )
+        }
 
         if (freshSquadIds.isEmpty()) {
             deleteSquadMembershipsForUser(userId)
