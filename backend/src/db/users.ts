@@ -17,7 +17,9 @@ export async function ensureUser(
       id: userId,
       displayName: userId,
       createdAt: now,
-      updatedAt: now,
+      // A brand-new account must accept its first client-authored privacy
+      // toggle. Starting at zero keeps the first newer-wins comparison valid.
+      updatedAt: 0,
     })
     .onConflictDoNothing();
 }
