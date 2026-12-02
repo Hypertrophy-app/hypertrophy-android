@@ -366,10 +366,7 @@ fun WorkoutBuilderScreen(
         item {
             OutlinedTextField(
                 value = search,
-                onValueChange = {
-                    search = it
-                    onQueryChange(it)
-                },
+                onValueChange = { onQueryChange(it) },
                 label = { Text(stringResource(R.string.planner_search_exercises)) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -379,7 +376,7 @@ fun WorkoutBuilderScreen(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     AssistChip(
-                        onClick = { activeMuscle = null; onMuscleFilter(null) },
+                        onClick = { onMuscleFilter(null) },
                         label = { Text(stringResource(R.string.planner_all_muscles)) },
                         modifier = Modifier.heightIn(min = 48.dp),
                     )
@@ -387,8 +384,7 @@ fun WorkoutBuilderScreen(
                 items(ExerciseCatalog.muscleGroups) { muscle ->
                     AssistChip(
                         onClick = {
-                            activeMuscle = if (activeMuscle == muscle) null else muscle
-                            onMuscleFilter(activeMuscle)
+                            onMuscleFilter(if (activeMuscle == muscle) null else muscle)
                         },
                         label = { Text(muscle.replace('_', ' ')) },
                         modifier = Modifier.heightIn(min = 48.dp),
@@ -401,7 +397,7 @@ fun WorkoutBuilderScreen(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     AssistChip(
-                        onClick = { activeEquipment = null; onEquipmentFilter(null) },
+                        onClick = { onEquipmentFilter(null) },
                         label = { Text(stringResource(R.string.planner_any_equipment)) },
                         modifier = Modifier.heightIn(min = 48.dp),
                     )
@@ -409,8 +405,7 @@ fun WorkoutBuilderScreen(
                 items(ExerciseCatalog.equipmentTypes) { equipment ->
                     AssistChip(
                         onClick = {
-                            activeEquipment = if (activeEquipment == equipment) null else equipment
-                            onEquipmentFilter(activeEquipment)
+                            onEquipmentFilter(if (activeEquipment == equipment) null else equipment)
                         },
                         label = { Text(equipment) },
                         modifier = Modifier.heightIn(min = 48.dp),
