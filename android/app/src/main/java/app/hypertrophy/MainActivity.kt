@@ -24,7 +24,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemePreferences.load(applicationContext)
-        publishInvite(intent)
+        // A recreated activity (rotation, theme change) still holds the original
+        // launch intent. Republishing it would push the join route again and
+        // re-send the join request, so only handle a fresh launch here.
+        if (savedInstanceState == null) publishInvite(intent)
         enableEdgeToEdge()
         setContent {
             val systemDarkTheme = isSystemInDarkTheme()
