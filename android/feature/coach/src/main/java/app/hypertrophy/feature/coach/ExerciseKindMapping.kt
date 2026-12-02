@@ -20,6 +20,10 @@ object ExerciseKindMapping {
 
     private fun isolationKind(primaryMuscle: String): ExerciseKind = when (primaryMuscle) {
         "triceps" -> ExerciseKind.PUSH
+        // Planks and hanging leg raises are core holds, not arm curls. Without
+        // a core analyzer, UNKNOWN is the safe fallback that never counts reps
+        // from shoulder flexion.
+        "core" -> ExerciseKind.UNKNOWN
         else -> ExerciseKind.CURL_RAISE
     }
 }

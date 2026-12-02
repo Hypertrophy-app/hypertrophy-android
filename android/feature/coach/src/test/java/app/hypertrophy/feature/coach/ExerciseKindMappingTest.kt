@@ -23,6 +23,8 @@ class ExerciseKindMappingTest {
             ExerciseKind.CURL_RAISE,
             ExerciseKindMapping.forProfile("ISOLATION", "deltoids"),
         )
+        assertEquals(ExerciseKind.UNKNOWN, ExerciseKindMapping.forProfile("ISOLATION", "core"))
+        assertEquals(ExerciseKind.UNKNOWN, ExerciseKindMapping.forProfile("isolation", "Core"))
     }
 
     @Test
