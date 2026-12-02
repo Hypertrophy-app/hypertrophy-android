@@ -81,7 +81,9 @@ fun MainScaffold(
 
     Scaffold(
         topBar = {
-            if (timer.isActive) {
+            // The coach draws its own full-screen rest surface; a second HUD in
+            // the scaffold top bar would duplicate the countdown and shift it.
+            if (timer.isActive && showBottomBar) {
                 RestTimerHud(
                     remainingSeconds = timer.remainingSeconds,
                     progress = timer.progress,
