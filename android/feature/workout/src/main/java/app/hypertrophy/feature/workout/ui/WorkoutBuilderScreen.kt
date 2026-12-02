@@ -1,5 +1,11 @@
 package app.hypertrophy.feature.workout.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,9 +51,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hypertrophy.core.data.catalog.ExerciseCatalog
@@ -109,6 +118,24 @@ fun WorkoutBuilderRoute(
     val equipmentFilter by viewModel.equipmentFilter.collectAsStateWithLifecycle()
     val copySuffix = stringResource(R.string.planner_copy_suffix)
     var showRescheduleDays by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    var notificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var requestedNotifications by rememberSaveable { mutableStateOf(false) }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notificationsGranted = granted || hasNotificationPermission(context)
+    }
+
+    LaunchedEffect(reminderSettings?.enabled, notificationsGranted) {
+        if (reminderSettings?.enabled == true && !notificationsGranted && !requestedNotifications &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            requestedNotifications = true
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     LaunchedEffect(startWorkoutId) {
         val workoutId = startWorkoutId ?: return@LaunchedEffect
@@ -798,14 +825,14 @@ private fun ReminderSettingsCard(
                 onIncrease = { onLeadMinutesChange(leadMinutes + 5) },
             )
             ReminderStepper(
-                label = stringResource(R.string.planner_reminder_time, hour, minute),
+                label = stringResource(R.string.planner_reminder_hour, hour),
                 decreaseDescription = stringResource(R.string.planner_reminder_hour_minus),
                 increaseDescription = stringResource(R.string.planner_reminder_hour_plus),
                 onDecrease = { onTimeChange(hour - 1, minute) },
                 onIncrease = { onTimeChange(hour + 1, minute) },
             )
             ReminderStepper(
-                label = stringResource(R.string.planner_reminder_time, hour, minute),
+                label = stringResource(R.string.planner_reminder_minute, minute),
                 decreaseDescription = stringResource(R.string.planner_reminder_minute_minus),
                 increaseDescription = stringResource(R.string.planner_reminder_minute_plus),
                 onDecrease = { onTimeChange(hour, minute - 5) },
@@ -1517,3 +1544,10 @@ private fun StepperRow(
         }
     }
 }
+
+private fun hasNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED

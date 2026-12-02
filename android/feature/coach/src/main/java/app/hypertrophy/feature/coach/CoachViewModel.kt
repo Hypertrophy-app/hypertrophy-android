@@ -21,6 +21,7 @@ import app.hypertrophy.core.data.squad.SquadRealtimeCommand
 import app.hypertrophy.core.data.sync.SessionOutboxBuilder
 import app.hypertrophy.core.data.sync.SessionSetInput
 import app.hypertrophy.core.data.sync.SyncScheduler
+import app.hypertrophy.core.data.reminder.ReminderScheduler
 import app.hypertrophy.core.kinematics.AutoSetRestDetector
 import app.hypertrophy.core.kinematics.BiomechanicalAnalyzer
 import app.hypertrophy.core.kinematics.CameraAim
@@ -159,6 +160,7 @@ class CoachViewModel @Inject constructor(
     private val socialDao: SocialDao,
     private val syncScheduler: SyncScheduler,
     private val restTimer: RestTimerController,
+    private val reminderScheduler: ReminderScheduler,
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
     private val lock = Any()
@@ -595,6 +597,7 @@ class CoachViewModel @Inject constructor(
             )
             workoutDao.saveCompletedSession(built.session, built.outboxEntry)
             scheduledWorkoutId?.let { trainingDao.markScheduledCompleted(it, userId) }
+            reminderScheduler.reconcileNow(userId)
             syncScheduler.syncNow()
 
             _state.update {

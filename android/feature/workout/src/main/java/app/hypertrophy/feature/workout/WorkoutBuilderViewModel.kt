@@ -46,6 +46,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class BuilderExercise(
     val exercise: ExerciseEntity,
@@ -184,11 +186,20 @@ class WorkoutBuilderViewModel @Inject constructor(
 
     private var pendingSchedule: PendingSchedule? = null
     private var dismissedSuggestionKey: String? = null
+    private val reminderMutex = Mutex()
 
     init {
         viewModelScope.launch {
             if (trainingDao.countExercises() == 0) {
                 trainingDao.upsertExercises(ExerciseCatalog.exercises)
+            }
+            // A fresh install has no reminder row. Seed the same defaults the
+            // card displays so enabling reminders actually schedules alarms.
+            if (trainingDao.observeReminderSettings(userId).first() == null) {
+                trainingDao.upsertReminderSettings(
+                    defaultReminderSettings(System.currentTimeMillis()),
+                )
+                reminderScheduler.reconcileNow(userId)
             }
             // No fabricated plans: a fresh install starts with an empty week
             // until the user schedules a session themselves.
@@ -224,9 +235,12 @@ class WorkoutBuilderViewModel @Inject constructor(
 
     private fun updateReminderSettings(transform: (ReminderSettingsEntity) -> ReminderSettingsEntity) {
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val current = reminderSettings.value ?: defaultReminderSettings(now)
-            trainingDao.upsertReminderSettings(transform(current).copy(updatedAt = now))
+            reminderMutex.withLock {
+                val now = System.currentTimeMillis()
+                val current = trainingDao.observeReminderSettings(userId).first()
+                    ?: defaultReminderSettings(now)
+                trainingDao.upsertReminderSettings(transform(current).copy(updatedAt = now))
+            }
             reminderScheduler.reconcileNow(userId)
         }
     }

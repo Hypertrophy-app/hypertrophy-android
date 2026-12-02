@@ -28,6 +28,7 @@ import app.hypertrophy.core.data.sync.PlannerOutboxBuilder
 import app.hypertrophy.core.data.sync.SocialOutboxBuilder
 import app.hypertrophy.core.data.sync.SocialRepository
 import app.hypertrophy.core.data.sync.SyncScheduler
+import app.hypertrophy.core.data.reminder.ReminderScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -109,6 +110,7 @@ class SquadViewModel @Inject constructor(
     private val socialRepository: SocialRepository,
     private val syncScheduler: SyncScheduler,
     private val notifier: SquadNotifier,
+    private val reminderScheduler: ReminderScheduler,
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
     private val client = createAuthenticatedHttpClient(tokenProvider) {

@@ -71,10 +71,16 @@ class ReminderScheduler @Inject constructor(
         // Only alarms owned by this user are recomputed.
         ReminderNotification.ensureChannel(context)
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        schedule.forEach { entry -> cancel(alarmManager, "reminder:${entry.id}:${entry.scheduledDay}") }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val userKey = "user:$userId"
+        val previousKeys = prefs.getStringSet(userKey, emptySet()).orEmpty().toSet()
+        previousKeys.forEach { key -> cancel(alarmManager, key) }
 
         val alarms = ReminderSchedule.plan(schedule, settings, System.currentTimeMillis())
         alarms.forEach { alarm -> set(alarmManager, alarm) }
+        prefs.edit()
+            .putStringSet(userKey, alarms.map { it.key }.toSet())
+            .apply()
     }
 
     fun scheduleReconcile() {
@@ -85,7 +91,7 @@ class ReminderScheduler @Inject constructor(
         )
         WorkManager.getInstance(context).enqueueUniqueWork(
             RECONCILE_NOW_WORK,
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.REPLACE,
             reconcileRequest(),
         )
     }
@@ -130,6 +136,7 @@ class ReminderScheduler @Inject constructor(
     }
 
     companion object {
+        private const val PREFS = "reminder_alarms"
         private const val RECONCILE_PERIODIC_WORK = "hypertrophy-reminder-reconcile"
         private const val RECONCILE_NOW_WORK = "hypertrophy-reminder-reconcile-now"
         private const val WINDOW_MILLIS = 60_000L

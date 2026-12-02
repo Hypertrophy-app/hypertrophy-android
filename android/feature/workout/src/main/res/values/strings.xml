@@ -104,6 +104,8 @@
     <string name="planner_reminder_lead_minus">Decrease reminder lead time</string>
     <string name="planner_reminder_lead_plus">Increase reminder lead time</string>
     <string name="planner_reminder_time">Reminder time: %1$02d:%2$02d</string>
+    <string name="planner_reminder_hour">Hour: %1$02d</string>
+    <string name="planner_reminder_minute">Minute: %1$02d</string>
     <string name="planner_reminder_hour_minus">Decrease reminder hour</string>
     <string name="planner_reminder_hour_plus">Increase reminder hour</string>
     <string name="planner_reminder_minute_minus">Decrease reminder minute</string>
