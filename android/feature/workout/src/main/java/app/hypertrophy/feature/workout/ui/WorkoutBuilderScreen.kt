@@ -118,6 +118,8 @@ fun WorkoutBuilderRoute(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val muscleFilter by viewModel.muscleFilter.collectAsStateWithLifecycle()
     val equipmentFilter by viewModel.equipmentFilter.collectAsStateWithLifecycle()
+    val isSavingTemplate by viewModel.isSavingTemplate.collectAsStateWithLifecycle()
+    val isResolvingConflict by viewModel.isResolvingConflict.collectAsStateWithLifecycle()
     val copySuffix = stringResource(R.string.planner_copy_suffix)
     var showRescheduleDays by remember { mutableStateOf(false) }
 
@@ -207,11 +209,14 @@ fun WorkoutBuilderRoute(
         searchQuery = searchQuery,
         muscleFilter = muscleFilter,
         equipmentFilter = equipmentFilter,
+        isSavingTemplate = isSavingTemplate,
+        isResolvingConflict = isResolvingConflict,
     )
 
     if (conflict != null) {
         ScheduleConflictDialog(
             conflict = conflict!!,
+            isResolving = isResolvingConflict,
             onAddAlongside = { viewModel.resolveScheduleConflict(replace = false) },
             onReplace = { viewModel.resolveScheduleConflict(replace = true) },
             onCancel = viewModel::cancelScheduleConflict,
@@ -297,6 +302,8 @@ fun WorkoutBuilderScreen(
     muscleFilter: String?,
     equipmentFilter: String?,
     modifier: Modifier = Modifier,
+    isSavingTemplate: Boolean = false,
+    isResolvingConflict: Boolean = false,
 ) {
     val colors = LocalPhoenixColors.current
     val search = searchQuery
@@ -423,6 +430,7 @@ fun WorkoutBuilderScreen(
                 onTempoChange = onTempoChange,
                 onMoveExercise = onMoveExercise,
                 onSubstitute = onRequestSubstitutions,
+                isSavingTemplate = isSavingTemplate,
             )
         }
 
@@ -1136,6 +1144,7 @@ private fun SelectedDayPanel(
 @Composable
 private fun ScheduleConflictDialog(
     conflict: ScheduleConflict,
+    isResolving: Boolean,
     onAddAlongside: () -> Unit,
     onReplace: () -> Unit,
     onCancel: () -> Unit,
@@ -1150,13 +1159,21 @@ private fun ScheduleConflictDialog(
         title = { Text(stringResource(R.string.planner_conflict_title)) },
         text = { Text(message) },
         confirmButton = {
-            TextButton(onClick = onAddAlongside, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(
+                onClick = onAddAlongside,
+                enabled = !isResolving,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(R.string.planner_add_alongside))
             }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onReplace, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(
+                    onClick = onReplace,
+                    enabled = !isResolving,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.planner_replace_day))
                 }
                 TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -1305,6 +1322,7 @@ private fun BuilderSection(
     onTempoChange: (String, TempoTarget) -> Unit,
     onMoveExercise: (String, Int) -> Unit,
     onSubstitute: (ExerciseEntity) -> Unit,
+    isSavingTemplate: Boolean,
 ) {
     val colors = LocalPhoenixColors.current
     Column(
@@ -1366,6 +1384,7 @@ private fun BuilderSection(
         ) {
             OutlinedButton(
                 onClick = onSaveTemplate,
+                enabled = !isSavingTemplate,
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp),

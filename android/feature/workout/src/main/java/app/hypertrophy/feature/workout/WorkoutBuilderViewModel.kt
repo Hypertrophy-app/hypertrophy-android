@@ -170,6 +170,12 @@ class WorkoutBuilderViewModel @Inject constructor(
     private val _scheduleNotice = MutableStateFlow<ScheduleNotice?>(null)
     val scheduleNotice: StateFlow<ScheduleNotice?> = _scheduleNotice
 
+    private val _isSavingTemplate = MutableStateFlow(false)
+    val isSavingTemplate: StateFlow<Boolean> = _isSavingTemplate
+
+    private val _isResolvingConflict = MutableStateFlow(false)
+    val isResolvingConflict: StateFlow<Boolean> = _isResolvingConflict
+
     private val _substitutionTarget = MutableStateFlow<ExerciseEntity?>(null)
     val substitutionTarget: StateFlow<ExerciseEntity?> = _substitutionTarget
 
@@ -406,26 +412,32 @@ class WorkoutBuilderViewModel @Inject constructor(
     }
 
     fun saveTemplate() {
+        if (_isSavingTemplate.value) return
         val items = _builder.value
         if (items.isEmpty()) return
         val title = titleOrDefault()
+        _isSavingTemplate.value = true
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val existing = _editingTemplateId.value?.let { trainingDao.findTemplate(it) }
-            val templateId = persistTemplate(
-                WorkoutTemplateEntity(
-                    id = existing?.id ?: UUID.randomUUID().toString(),
-                    userId = userId,
-                    title = title,
-                    exercisesJson = WorkoutPlanCodec.encode(items.map { it.toPlanned() }),
-                    isPublic = false,
-                    createdAt = existing?.createdAt ?: now,
-                    updatedAt = now,
-                ),
-                isNew = existing == null,
-            )
-            _editingTemplateId.value = templateId
-            _scheduleNotice.value = ScheduleNotice.SCHEDULED
+            try {
+                val now = System.currentTimeMillis()
+                val existing = _editingTemplateId.value?.let { trainingDao.findTemplate(it) }
+                val templateId = persistTemplate(
+                    WorkoutTemplateEntity(
+                        id = existing?.id ?: UUID.randomUUID().toString(),
+                        userId = userId,
+                        title = title,
+                        exercisesJson = WorkoutPlanCodec.encode(items.map { it.toPlanned() }),
+                        isPublic = false,
+                        createdAt = existing?.createdAt ?: now,
+                        updatedAt = now,
+                    ),
+                    isNew = existing == null,
+                )
+                _editingTemplateId.value = templateId
+                _scheduleNotice.value = ScheduleNotice.SCHEDULED
+            } finally {
+                _isSavingTemplate.value = false
+            }
         }
     }
 
@@ -497,8 +509,20 @@ class WorkoutBuilderViewModel @Inject constructor(
     }
 
     fun resolveScheduleConflict(replace: Boolean) {
+        if (_isResolvingConflict.value) return
         val pending = pendingSchedule ?: return
-        viewModelScope.launch { executeSchedule(pending, replace) }
+        // Clear the dialog and pending action synchronously so a second tap
+        // cannot execute the same replace (and its deletes) twice.
+        pendingSchedule = null
+        _scheduleConflict.value = null
+        _isResolvingConflict.value = true
+        viewModelScope.launch {
+            try {
+                executeSchedule(pending, replace)
+            } finally {
+                _isResolvingConflict.value = false
+            }
+        }
     }
 
     fun cancelScheduleConflict() {
