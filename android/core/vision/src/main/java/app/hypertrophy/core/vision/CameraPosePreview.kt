@@ -1,6 +1,9 @@
 package app.hypertrophy.core.vision
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -27,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
@@ -177,6 +182,12 @@ fun CameraPosePreview(
  * Requests CAMERA once and hosts [content] after it is granted. The button
  * remains available if the user dismissed the first system dialog.
  */
+private fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 fun CameraPermissionGate(
     modifier: Modifier = Modifier,
@@ -190,18 +201,19 @@ fun CameraPermissionGate(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
-    val canRequestPermission = remember {
-        ContextCompat.shouldShowRequestPermissionRationale(
-            context,
-            Manifest.permission.CAMERA,
-        )
-    }
+    val activity = context.findActivity()
+    var requestedOnce by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { result -> granted = result }
 
     LaunchedEffect(Unit) {
-        if (!granted && canRequestPermission) launcher.launch(Manifest.permission.CAMERA)
+        if (!granted && !requestedOnce && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.CAMERA)
+        ) {
+            requestedOnce = true
+            launcher.launch(Manifest.permission.CAMERA)
+        }
     }
 
     if (granted) {
@@ -216,15 +228,19 @@ fun CameraPermissionGate(
         ) {
             Button(
                 onClick = {
-                    if (canRequestPermission) {
+                    val canAskAgain = activity != null &&
+                        ActivityCompat.shouldShowRequestPermissionRationale(
+                            activity,
+                            Manifest.permission.CAMERA,
+                        )
+                    if (canAskAgain) {
+                        requestedOnce = true
                         launcher.launch(Manifest.permission.CAMERA)
                     } else {
                         context.startActivity(
                             Intent(
-                                Settings.ACTION_APP_PERMISSION_SETTINGS,
-                            ).putExtra(
-                                Settings.EXTRA_APP_PACKAGE,
-                                context.packageName,
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
                             ),
                         )
                     }
