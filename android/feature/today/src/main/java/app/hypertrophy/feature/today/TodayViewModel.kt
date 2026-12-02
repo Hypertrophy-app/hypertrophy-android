@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -78,27 +79,41 @@ class TodayViewModel @Inject constructor(
         .searchExercises(query = null, muscle = null, equipment = null)
         .map { exercises -> exercises.associateBy(ExerciseEntity::id) }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val scheduledForToday = todayEpoch.flatMapLatest { day ->
+        trainingDao.observeScheduledForDay(userId, day)
+    }
+
+    private val rows = combine(
+        scheduledForToday,
+        activeChallenges,
+        workoutDao.observeSessionsSince(userId, historyWindowStart),
+        workoutDao.observePersonalRecordBoard(userId, limit = 4),
+        workoutDao.observeSessionTimestamps(userId),
+    ) { scheduled, challenges, sessions, records, timestamps ->
+        TodayRows(
+            scheduled = scheduled,
+            challenges = challenges,
+            sessions = sessions,
+            records = records,
+            timestamps = timestamps,
+        )
+    }
+
     val state: StateFlow<TodayUiState> = combine(
         todayEpoch,
-        combine(
-            trainingDao.observeScheduledForDay(userId, todayEpoch.value),
-            activeChallenges,
-            workoutDao.observeSessionsSince(userId, historyWindowStart),
-            workoutDao.observePersonalRecordBoard(userId, limit = 4),
-            workoutDao.observeSessionTimestamps(userId),
-        ) { day, scheduled, challenges, sessions, records, timestamps ->
-            buildBaseState(
-                scheduled = scheduled,
-                challenges = challenges,
-                sessions = sessions,
-                records = records,
-                allSessionTimestamps = timestamps,
-                todayEpochDay = day,
-            )
-        },
+        rows,
         exerciseMap,
         SquadLiveBus.teammateProgress,
-    ) { base, exercises, progress ->
+    ) { day, todayRows, exercises, progress ->
+        val base = buildBaseState(
+            scheduled = todayRows.scheduled,
+            challenges = todayRows.challenges,
+            sessions = todayRows.sessions,
+            records = todayRows.records,
+            allSessionTimestamps = todayRows.timestamps,
+            todayEpochDay = day,
+        )
         base.state.copy(
             muscleTraining = TodayInsights.lastTrainedByMuscle(base.sessionsForMuscles, exercises),
             squadProgress = progress,
@@ -156,6 +171,14 @@ class TodayViewModel @Inject constructor(
     fun expandAll() {
         viewModelScope.launch { store.setLayout(layout.value.expandAll()) }
     }
+
+    private data class TodayRows(
+        val scheduled: List<ScheduledWorkoutEntity>,
+        val challenges: List<ChallengeEntity>,
+        val sessions: List<WorkoutSessionEntity>,
+        val records: List<PersonalRecordWithExercise>,
+        val timestamps: List<Long>,
+    )
 
     private data class BaseState(
         val state: TodayUiState,
