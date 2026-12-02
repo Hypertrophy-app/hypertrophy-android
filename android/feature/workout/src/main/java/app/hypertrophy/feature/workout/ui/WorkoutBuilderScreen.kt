@@ -91,6 +91,8 @@ import app.hypertrophy.feature.workout.engine.RescheduleReason
 import app.hypertrophy.feature.workout.engine.RescheduleSuggestion
 import app.hypertrophy.feature.workout.engine.SubstitutionReason
 import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.delay
 
 @Composable
 fun WorkoutBuilderRoute(
@@ -143,6 +145,21 @@ fun WorkoutBuilderRoute(
         onStartWorkout(workoutId)
     }
 
+    var today by remember { mutableStateOf(LocalDate.now()) }
+
+    // Keep "today" correct when the planner stays open across midnight.
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = LocalDate.now()
+            val nextMidnight = now.plusDays(1)
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+            delay((nextMidnight - System.currentTimeMillis()).coerceAtLeast(1_000L))
+            today = LocalDate.now()
+        }
+    }
+
     WorkoutBuilderScreen(
         exercises = exercises,
         builder = builder,
@@ -154,6 +171,7 @@ fun WorkoutBuilderRoute(
         isEditingTemplate = editingTemplateId != null,
         suggestion = suggestion,
         notice = notice,
+        today = today,
         onCalendarModeChange = viewModel::setCalendarMode,
         onReminderEnabledChange = viewModel::setReminderEnabled,
         onReminderLeadMinutesChange = viewModel::setReminderLeadMinutes,
@@ -212,6 +230,7 @@ fun WorkoutBuilderRoute(
     if (showRescheduleDays && suggestion != null) {
         RescheduleDayDialog(
             schedule = schedule,
+            today = today,
             onPick = { day ->
                 showRescheduleDays = false
                 viewModel.rescheduleSuggestionTo(day)
@@ -241,6 +260,7 @@ fun WorkoutBuilderScreen(
     isEditingTemplate: Boolean,
     suggestion: RescheduleSuggestion?,
     notice: ScheduleNotice?,
+    today: LocalDate,
     onCalendarModeChange: (CalendarViewMode) -> Unit,
     onReminderEnabledChange: (Boolean) -> Unit,
     onReminderLeadMinutesChange: (Int) -> Unit,
@@ -282,9 +302,24 @@ fun WorkoutBuilderScreen(
     val search = searchQuery
     val activeMuscle = muscleFilter
     val activeEquipment = equipmentFilter
-    var selectedDay by remember { mutableStateOf(LocalDate.now().toEpochDay()) }
-    var monthAnchor by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
+    var selectedDay by remember { mutableStateOf(today.toEpochDay()) }
+    var monthAnchor by remember { mutableStateOf(today.withDayOfMonth(1)) }
+    var lastToday by remember { mutableStateOf(today) }
     var pendingTarget by remember { mutableStateOf<Pair<ScheduleActionKind, String>?>(null) }
+
+    // Roll the default day and weekly strip forward, but never discard a day
+    // the user picked manually.
+    LaunchedEffect(today) {
+        if (today != lastToday) {
+            if (selectedDay == lastToday.toEpochDay()) {
+                selectedDay = today.toEpochDay()
+            }
+            if (monthAnchor == lastToday.withDayOfMonth(1)) {
+                monthAnchor = today.withDayOfMonth(1)
+            }
+            lastToday = today
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -319,6 +354,7 @@ fun WorkoutBuilderScreen(
                 pendingTarget = pendingTarget,
                 mode = calendarMode,
                 monthAnchor = monthAnchor,
+                today = today,
                 onModeChange = onCalendarModeChange,
                 onMonthChange = { monthAnchor = it },
                 onDayClick = { day ->
@@ -536,11 +572,11 @@ private fun RescheduleBanner(
 @Composable
 private fun RescheduleDayDialog(
     schedule: List<ScheduledWorkoutEntity>,
+    today: LocalDate,
     onPick: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
-    val today = remember { LocalDate.now() }
     val byDay = remember(schedule) { schedule.groupBy { it.scheduledDay } }
     val days = remember(today) {
         (0L..13L).map { today.plusDays(it) }
@@ -581,6 +617,7 @@ private fun CalendarSection(
     pendingTarget: Pair<ScheduleActionKind, String>?,
     mode: CalendarViewMode,
     monthAnchor: LocalDate,
+    today: LocalDate,
     onModeChange: (CalendarViewMode) -> Unit,
     onMonthChange: (LocalDate) -> Unit,
     onDayClick: (Long) -> Unit,
@@ -612,6 +649,7 @@ private fun CalendarSection(
                 schedule = schedule,
                 selectedDay = selectedDay,
                 pendingTarget = pendingTarget,
+                today = today,
                 onDayClick = onDayClick,
             )
             CalendarViewMode.MONTH -> MonthGrid(
@@ -902,10 +940,10 @@ private fun WeeklyStrip(
     schedule: List<ScheduledWorkoutEntity>,
     selectedDay: Long,
     pendingTarget: Pair<ScheduleActionKind, String>?,
+    today: LocalDate,
     onDayClick: (Long) -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
-    val today = remember { LocalDate.now() }
     val monday = remember(today) { today.minusDays((today.dayOfWeek.value - 1).toLong()) }
     val days = remember(monday) { (0L..6L).map { monday.plusDays(it) } }
     val byDay = remember(schedule) { schedule.groupBy { it.scheduledDay } }
