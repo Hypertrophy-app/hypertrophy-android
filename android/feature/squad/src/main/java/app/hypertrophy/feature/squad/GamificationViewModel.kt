@@ -178,7 +178,7 @@ class GamificationViewModel @Inject constructor(
     }
 
     fun createChallenge(title: String, metricKey: String, target: Long, days: Int) {
-        if (isCreatingChallenge) return
+        if (_state.value.isCreatingChallenge) return
         _state.update { it.copy(isCreatingChallenge = true, error = null) }
         viewModelScope.launch {
             runCatching {
@@ -202,7 +202,7 @@ class GamificationViewModel @Inject constructor(
     }
 
     fun createGroupGoal(title: String, metricKey: String, target: Long, days: Int) {
-        if (isCreatingGoal) return
+        if (_state.value.isCreatingGoal) return
         _state.update { it.copy(isCreatingGoal = true, error = null) }
         viewModelScope.launch {
             runCatching {
@@ -226,7 +226,7 @@ class GamificationViewModel @Inject constructor(
     }
 
     fun createBattle(opponentId: String, metricKey: String, target: Long, days: Int) {
-        if (isCreatingBattle) return
+        if (_state.value.isCreatingBattle) return
         _state.update { it.copy(isCreatingBattle = true, error = null) }
         viewModelScope.launch {
             runCatching {

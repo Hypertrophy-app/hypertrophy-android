@@ -123,6 +123,7 @@ fun GamificationScreen(
         }
 
         GamificationCreationCard(
+            state = state,
             onCreateChallenge = onCreateChallenge,
             onCreateGoal = onCreateGoal,
             onCreateBattle = onCreateBattle,
@@ -284,6 +285,7 @@ fun GamificationScreen(
 
 @Composable
 private fun GamificationCreationCard(
+    state: GamificationUiState,
     onCreateChallenge: (String, String, Long, Int) -> Unit,
     onCreateGoal: (String, String, Long, Int) -> Unit,
     onCreateBattle: (String, String, Long, Int) -> Unit,
