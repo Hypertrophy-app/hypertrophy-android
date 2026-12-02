@@ -430,6 +430,7 @@ private fun NoticeBanner(notice: ScheduleNotice, onDismiss: () -> Unit) {
     val message = when (notice) {
         ScheduleNotice.COMPLETED_DAY_IMMUTABLE -> stringResource(R.string.planner_notice_completed)
         ScheduleNotice.EMPTY_DRAFT -> stringResource(R.string.planner_notice_empty)
+        ScheduleNotice.PAST_DAY -> stringResource(R.string.planner_notice_past_day)
         ScheduleNotice.SCHEDULED -> stringResource(R.string.planner_notice_scheduled)
         ScheduleNotice.NOT_FOUND -> stringResource(R.string.planner_notice_not_found)
     }

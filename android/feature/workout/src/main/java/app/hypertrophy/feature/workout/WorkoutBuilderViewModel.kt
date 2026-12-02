@@ -84,6 +84,7 @@ data class ScheduleConflict(
 enum class ScheduleNotice {
     COMPLETED_DAY_IMMUTABLE,
     EMPTY_DRAFT,
+    PAST_DAY,
     SCHEDULED,
     NOT_FOUND,
 }
@@ -102,6 +103,7 @@ private data class PendingSchedule(
     val exercises: List<PlannedExercise>,
     val templateId: String?,
     val createdAt: Long,
+    val startAfterSchedule: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -436,10 +438,25 @@ class WorkoutBuilderViewModel @Inject constructor(
         dayEpoch: Long,
         kind: ScheduleActionKind,
         sourceId: String? = null,
+        startAfterSchedule: Boolean = false,
     ) {
         viewModelScope.launch {
+            if (dayEpoch < LocalDate.now().toEpochDay()) {
+                _scheduleNotice.value = ScheduleNotice.PAST_DAY
+                return@launch
+            }
             val details = pendingDetails(dayEpoch, kind, sourceId)
+                ?.copy(startAfterSchedule = startAfterSchedule)
                 ?: return@launch
+            if (kind == ScheduleActionKind.MOVE && sourceId != null) {
+                val source = trainingDao.findScheduled(sourceId)
+                if (source?.scheduledDay == dayEpoch) {
+                    // Dropping a session back on its own day is a no-op, not a
+                    // replace that would delete the source row.
+                    _scheduleNotice.value = ScheduleNotice.SCHEDULED
+                    return@launch
+                }
+            }
             val existing = trainingDao.scheduledForDay(userId, dayEpoch)
             val decision: ScheduleDecision = ScheduleEngine.decide(
                 existing = existing,
@@ -501,9 +518,11 @@ class WorkoutBuilderViewModel @Inject constructor(
     /** Schedules the current draft for today and asks the route to open the coach. */
     fun startBuilderToday() {
         if (_builder.value.isEmpty()) return
-        viewModelScope.launch {
-            requestSchedule(LocalDate.now().toEpochDay(), ScheduleActionKind.PLAN_DRAFT)
-        }
+        requestSchedule(
+            dayEpoch = LocalDate.now().toEpochDay(),
+            kind = ScheduleActionKind.PLAN_DRAFT,
+            startAfterSchedule = true,
+        )
     }
 
     /** Schedules a saved template for today and asks the route to open it. */
@@ -511,7 +530,12 @@ class WorkoutBuilderViewModel @Inject constructor(
         viewModelScope.launch {
             val template = trainingDao.findTemplate(templateId) ?: return@launch
             if (WorkoutPlanCodec.decode(template.exercisesJson).isEmpty()) return@launch
-            requestSchedule(LocalDate.now().toEpochDay(), ScheduleActionKind.PLAN_DRAFT, sourceId = templateId)
+            requestSchedule(
+                dayEpoch = LocalDate.now().toEpochDay(),
+                kind = ScheduleActionKind.PLAN_DRAFT,
+                sourceId = templateId,
+                startAfterSchedule = true,
+            )
         }
     }
 
@@ -633,6 +657,7 @@ class WorkoutBuilderViewModel @Inject constructor(
         if (replace) {
             val open = trainingDao.scheduledForDay(userId, pending.dayEpoch)
                 .filterNot { it.isCompleted }
+                .filterNot { it.id == pending.sourceId }
             open.forEach { entry ->
                 trainingDao.deleteScheduledWithOutbox(
                     id = entry.id,
@@ -646,6 +671,8 @@ class WorkoutBuilderViewModel @Inject constructor(
             ScheduleActionKind.MOVE -> {
                 val source = pending.sourceId?.let { trainingDao.findScheduled(it) }
                 if (source == null || !ScheduleEngine.canMutate(source, userId)) {
+                    pendingSchedule = null
+                    _scheduleConflict.value = null
                     _scheduleNotice.value = ScheduleNotice.NOT_FOUND
                     return
                 }
@@ -675,6 +702,9 @@ class WorkoutBuilderViewModel @Inject constructor(
                     entry = entity,
                     outbox = PlannerOutboxBuilder.schedule(entity, "create"),
                 )
+                if (pending.startAfterSchedule && pending.kind == ScheduleActionKind.PLAN_DRAFT) {
+                    _startWorkoutId.value = entity.id
+                }
             }
         }
 

@@ -47,6 +47,7 @@
     <string name="planner_cancel">Cancel</string>
     <string name="planner_notice_completed">Completed days are immutable.</string>
     <string name="planner_notice_empty">Add at least one exercise first.</string>
+    <string name="planner_notice_past_day">Past days cannot be scheduled.</string>
     <string name="planner_notice_scheduled">Planner change saved offline.</string>
     <string name="planner_notice_not_found">That session is no longer available.</string>
     <string name="planner_dismiss_notice">Dismiss notice</string>
