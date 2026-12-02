@@ -90,6 +90,9 @@ data class SquadUiState(
     val activities: List<SquadActivityUi> = emptyList(),
     val unreadCount: Int = 0,
     val invitations: List<SquadInvitationUi> = emptyList(),
+    val isCreatingSquad: Boolean = false,
+    val isJoiningSquad: Boolean = false,
+    val respondingInvitationIds: Set<String> = emptySet(),
     val error: String? = null,
     val notice: String? = null,
 )
@@ -188,52 +191,64 @@ class SquadViewModel @Inject constructor(
     }
 
     fun createSquad(name: String) {
+        if (_state.value.isCreatingSquad) return
         if (name.isBlank()) {
             _state.update { it.copy(error = "Squad name required") }
             return
         }
+        _state.update { it.copy(isCreatingSquad = true) }
         viewModelScope.launch {
-            runCatching {
-                client.post("$baseUrl/squads") {
-                    contentType(ContentType.Application.Json)
-                    setBody(CreateSquadRequest(name.trim()))
-                }.body<SquadDto>()
-            }.onSuccess { squad ->
-                cacheSquad(squad.copy(role = "owner"))
-                loadSquads()
-            }.onFailure {
-                _state.update { state -> state.copy(error = it.message) }
+            try {
+                runCatching {
+                    client.post("$baseUrl/squads") {
+                        contentType(ContentType.Application.Json)
+                        setBody(CreateSquadRequest(name.trim()))
+                    }.body<SquadDto>()
+                }.onSuccess { squad ->
+                    cacheSquad(squad.copy(role = "owner"))
+                    loadSquads()
+                }.onFailure {
+                    _state.update { state -> state.copy(error = it.message) }
+                }
+            } finally {
+                _state.update { it.copy(isCreatingSquad = false) }
             }
         }
     }
 
     fun joinByCode(code: String) {
+        if (_state.value.isJoiningSquad) return
         val normalized = InviteCode.normalize(code)
         if (!InviteCode.isValid(normalized)) {
             _state.update { it.copy(error = "Invalid invite code") }
             return
         }
+        _state.update { it.copy(isJoiningSquad = true) }
         viewModelScope.launch {
-            runCatching {
-                client.post("$baseUrl/squads/join") {
-                    contentType(ContentType.Application.Json)
-                    setBody(JoinSquadRequest(normalized))
-                }.body<JoinSquadResponse>()
-            }.onSuccess { response ->
-                val squad = SquadDto(
-                    id = response.squadId,
-                    name = response.name,
-                    inviteCode = normalized,
-                    createdAt = response.joinedAt,
-                    role = "athlete",
-                )
-                cacheSquad(squad)
-                selectSquad(response.squadId)
-                loadSquads()
-            }.onFailure {
-                _state.update { state ->
-                    state.copy(error = it.message ?: "Could not join squad")
+            try {
+                runCatching {
+                    client.post("$baseUrl/squads/join") {
+                        contentType(ContentType.Application.Json)
+                        setBody(JoinSquadRequest(normalized))
+                    }.body<JoinSquadResponse>()
+                }.onSuccess { response ->
+                    val squad = SquadDto(
+                        id = response.squadId,
+                        name = response.name,
+                        inviteCode = normalized,
+                        createdAt = response.joinedAt,
+                        role = "athlete",
+                    )
+                    cacheSquad(squad)
+                    selectSquad(response.squadId)
+                    loadSquads()
+                }.onFailure {
+                    _state.update { state ->
+                        state.copy(error = it.message ?: "Could not join squad")
+                    }
                 }
+            } finally {
+                _state.update { it.copy(isJoiningSquad = false) }
             }
         }
     }
@@ -469,67 +484,78 @@ class SquadViewModel @Inject constructor(
     }
 
     fun respondInvitation(invitationId: String, accept: Boolean) {
+        if (invitationId in _state.value.respondingInvitationIds) return
+        _state.update {
+            it.copy(respondingInvitationIds = it.respondingInvitationIds + invitationId)
+        }
         viewModelScope.launch {
-            val invitation = socialDao.findInvitation(invitationId) ?: return@launch
-            if (invitation.toUserId != userId || invitation.status != "pending") {
-                return@launch
-            }
-            val now = System.currentTimeMillis()
-            if (invitation.expiresAt <= now) {
-                _state.update { it.copy(error = "This invitation has expired") }
-                return@launch
-            }
-
-            var scheduledId: String? = null
-            if (accept) {
-                val exercises = WorkoutPlanCodec.decode(invitation.exercisesJson)
-                if (exercises.isEmpty()) {
-                    _state.update { it.copy(error = "This invitation has no workout plan") }
+            try {
+                val invitation = socialDao.findInvitation(invitationId) ?: return@launch
+                if (invitation.toUserId != userId || invitation.status != "pending") {
                     return@launch
                 }
-                val scheduled = ScheduledWorkoutEntity(
-                    id = UUID.randomUUID().toString(),
-                    userId = userId,
-                    templateId = null,
-                    title = invitation.title,
-                    scheduledDay = LocalDate.now().toEpochDay(),
-                    isRestDay = false,
-                    isCompleted = false,
-                    isKeyCompound = false,
-                    exercisesJson = invitation.exercisesJson,
-                    createdAt = now,
-                )
-                trainingDao.saveScheduledWithOutbox(
-                    entry = scheduled,
-                    outbox = PlannerOutboxBuilder.schedule(scheduled, operation = "create", createdAt = now),
-                )
-                scheduledId = scheduled.id
-            }
+                val now = System.currentTimeMillis()
+                if (invitation.expiresAt <= now) {
+                    _state.update { it.copy(error = "This invitation has expired") }
+                    return@launch
+                }
 
-            val status = if (accept) "accepted" else "declined"
-            socialDao.respondInvitationWithOutbox(
-                id = invitation.id,
-                status = status,
-                respondedAt = now,
-                outbox = SocialOutboxBuilder.invitationResponse(
-                    userId = userId,
-                    invitationId = invitation.id,
-                    response = status,
+                var scheduledId: String? = null
+                if (accept) {
+                    val exercises = WorkoutPlanCodec.decode(invitation.exercisesJson)
+                    if (exercises.isEmpty()) {
+                        _state.update { it.copy(error = "This invitation has no workout plan") }
+                        return@launch
+                    }
+                    val scheduled = ScheduledWorkoutEntity(
+                        id = UUID.randomUUID().toString(),
+                        userId = userId,
+                        templateId = null,
+                        title = invitation.title,
+                        scheduledDay = LocalDate.now().toEpochDay(),
+                        isRestDay = false,
+                        isCompleted = false,
+                        isKeyCompound = false,
+                        exercisesJson = invitation.exercisesJson,
+                        createdAt = now,
+                    )
+                    trainingDao.saveScheduledWithOutbox(
+                        entry = scheduled,
+                        outbox = PlannerOutboxBuilder.schedule(scheduled, operation = "create", createdAt = now),
+                    )
+                    scheduledId = scheduled.id
+                    reminderScheduler.reconcileNow(userId)
+                }
+
+                val status = if (accept) "accepted" else "declined"
+                socialDao.respondInvitationWithOutbox(
+                    id = invitation.id,
+                    status = status,
                     respondedAt = now,
-                ),
-            )
-            syncScheduler.syncNow()
-            _state.update {
-                it.copy(
-                    notice = if (accept) {
-                        "Invitation accepted. Your workout is ready."
-                    } else {
-                        "Invitation declined."
-                    },
+                    outbox = SocialOutboxBuilder.invitationResponse(
+                        userId = userId,
+                        invitationId = invitation.id,
+                        response = status,
+                        respondedAt = now,
+                    ),
                 )
-            }
-            scheduledId?.let { id ->
-                _navigationEvents.tryEmit(SquadNavigationEvent.OpenWorkout(id))
+                syncScheduler.syncNow()
+                _state.update {
+                    it.copy(
+                        notice = if (accept) {
+                            "Invitation accepted. Your workout is ready."
+                        } else {
+                            "Invitation declined."
+                        },
+                    )
+                }
+                scheduledId?.let { id ->
+                    _navigationEvents.tryEmit(SquadNavigationEvent.OpenWorkout(id))
+                }
+            } finally {
+                _state.update {
+                    it.copy(respondingInvitationIds = it.respondingInvitationIds - invitationId)
+                }
             }
         }
     }

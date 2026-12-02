@@ -230,6 +230,7 @@ fun SquadScreen(
                 )
                 GoldButton(
                     label = stringResource(R.string.squad_create_button),
+                    enabled = !state.isCreatingSquad,
                     onClick = { onCreateSquad(squadName) },
                 )
             }
@@ -248,6 +249,7 @@ fun SquadScreen(
                 )
                 GoldButton(
                     label = stringResource(R.string.squad_join_button),
+                    enabled = !state.isJoiningSquad,
                     onClick = { onJoinByCode(inviteCode) },
                 )
             }
@@ -337,6 +339,7 @@ fun SquadScreen(
                 InvitationCard(
                     invitation = invitation,
                     currentUserId = state.currentUserId,
+                    isResponding = invitation.id in state.respondingInvitationIds,
                     onRespond = onRespondInvitation,
                 )
             }
@@ -922,6 +925,7 @@ private fun LiveStatusRow(
 private fun InvitationCard(
     invitation: SquadInvitationUi,
     currentUserId: String,
+    isResponding: Boolean,
     onRespond: (String, Boolean) -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
@@ -958,10 +962,12 @@ private fun InvitationCard(
             incoming && pending -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GoldButton(
                     label = stringResource(R.string.squad_invitation_accept),
+                    enabled = !isResponding,
                     onClick = { onRespond(invitation.id, true) },
                 )
                 TextButton(
                     onClick = { onRespond(invitation.id, false) },
+                    enabled = !isResponding,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(
@@ -1143,10 +1149,12 @@ private fun GoldButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val colors = LocalPhoenixColors.current
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.solarGold,
