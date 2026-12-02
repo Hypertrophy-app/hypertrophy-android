@@ -12,10 +12,12 @@ import app.hypertrophy.core.data.sync.GamificationOutboxBuilder
 import app.hypertrophy.core.data.sync.GamificationRepository
 import app.hypertrophy.core.data.sync.SyncScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -52,6 +54,7 @@ private data class SocialRows(
 )
 
 /** Room-only UI state for squad challenges, goals, battles, rankings, and milestones. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class GamificationViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -64,12 +67,12 @@ class GamificationViewModel @Inject constructor(
 ) : ViewModel() {
     private val userId: String = AuthSessionStore.requireUserId
     private val squadId: String = savedStateHandle.get<String>("squadId").orEmpty()
-    private var weekKey: String = GamificationInsights.isoWeekKey(System.currentTimeMillis())
+    private val weekKey = MutableStateFlow(GamificationInsights.isoWeekKey(System.currentTimeMillis()))
 
     private val _state = MutableStateFlow(
         GamificationUiState(
             squadId = squadId,
-            weekKey = weekKey,
+            weekKey = weekKey.value,
         ),
     )
     val state: StateFlow<GamificationUiState> = _state.asStateFlow()
@@ -85,7 +88,7 @@ class GamificationViewModel @Inject constructor(
             CompetitionRows(challenges, challengeProgress, goals, goalProgress, battles)
         }
         val social = combine(
-            gamificationDao.observeWeeklyRankings(squadId, weekKey),
+            weekKey.flatMapLatest { key -> gamificationDao.observeWeeklyRankings(squadId, key) },
             squadDao.observeSquadMembers(squadId),
             workoutDao.observeSessions(userId),
             workoutDao.observePersonalRecords(userId),
@@ -129,7 +132,7 @@ class GamificationViewModel @Inject constructor(
                 )
                 GamificationUiState(
                     squadId = squadId,
-                    weekKey = weekKey,
+                    weekKey = weekKey.value,
                     challenges = challenges,
                     goals = goals,
                     battles = battles,
@@ -155,8 +158,8 @@ class GamificationViewModel @Inject constructor(
         if (squadId.isBlank()) return
         viewModelScope.launch {
             val currentWeekKey = GamificationInsights.isoWeekKey(System.currentTimeMillis())
-            if (currentWeekKey != weekKey) {
-                weekKey = currentWeekKey
+            if (currentWeekKey != weekKey.value) {
+                weekKey.value = currentWeekKey
                 _state.update {
                     it.copy(
                         weekKey = currentWeekKey,
@@ -169,7 +172,7 @@ class GamificationViewModel @Inject constructor(
                 }
             }
             _state.update { it.copy(isRefreshing = true, error = null) }
-            val result = gamificationRepository.refresh(squadId, weekKey)
+            val result = gamificationRepository.refresh(squadId, weekKey.value)
             result.onFailure { error ->
                 _state.update { it.copy(error = error.message ?: "gamification refresh failed") }
             }
@@ -252,7 +255,7 @@ class GamificationViewModel @Inject constructor(
     private fun dispatchSync() {
         syncScheduler.syncNow()
         viewModelScope.launch {
-            gamificationRepository.refresh(squadId, weekKey)
+            gamificationRepository.refresh(squadId, weekKey.value)
         }
     }
 
