@@ -121,10 +121,14 @@ fun CoachRoute(
         announcedReps = state.reps
     }
 
-    LaunchedEffect(state.lastSetWasPr) {
-        if (state.lastSetWasPr) {
+    // Consecutive PR sets keep lastSetWasPr true, so a monotonic event id is
+    // what makes every new record pulse instead of only the first one.
+    var announcedPrEvent by remember { mutableStateOf(0L) }
+    LaunchedEffect(state.prEventId) {
+        if (state.prEventId > announcedPrEvent) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
+        announcedPrEvent = state.prEventId
     }
 
     CoachScreen(

@@ -123,6 +123,8 @@ data class CoachUiState(
     val detectedPattern: ExercisePattern? = null,
     val recap: SessionRecap? = null,
     val lastSetWasPr: Boolean = false,
+    /** Monotonic counter so consecutive PR sets each trigger one haptic. */
+    val prEventId: Long = 0L,
 )
 
 private data class ActiveExercise(
@@ -960,6 +962,7 @@ class CoachViewModel @Inject constructor(
                 formCue = null,
                 restLabel = restLabel(reachedTarget, hasNext, completedForExercise, nextName),
                 lastSetWasPr = isPr,
+                prEventId = if (isPr) it.prEventId + 1 else it.prEventId,
                 queue = queueItems(),
             )
         }
