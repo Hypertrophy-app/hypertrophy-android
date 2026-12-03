@@ -62,6 +62,8 @@ import kotlin.math.min
 @Composable
 fun ProfileRoute(
     accountEmail: String,
+    isSignedIn: Boolean,
+    onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onOpenProgress: () -> Unit,
     viewModel: ProfileViewModel = hiltViewModel(),
@@ -77,10 +79,12 @@ fun ProfileRoute(
     ProfileScreen(
         state = state,
         accountEmail = accountEmail,
+        isSignedIn = isSignedIn,
         onSelectExercise = viewModel::selectExercise,
         onRequestHealthPermissions = { launcher.launch(permissions) },
         onExportToHealthConnect = viewModel::exportToHealthConnect,
         onRefreshHealthSummaries = viewModel::refreshHealthSummaries,
+        onSignIn = onSignIn,
         onSignOut = onSignOut,
         onOpenProgress = onOpenProgress,
     )
@@ -90,10 +94,12 @@ fun ProfileRoute(
 fun ProfileScreen(
     state: ProfileUiState,
     accountEmail: String,
+    isSignedIn: Boolean,
     onSelectExercise: (String) -> Unit,
     onRequestHealthPermissions: () -> Unit,
     onExportToHealthConnect: () -> Unit,
     onRefreshHealthSummaries: () -> Unit,
+    onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onOpenProgress: () -> Unit,
     modifier: Modifier = Modifier,
@@ -137,16 +143,23 @@ fun ProfileScreen(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = "Signed in on this device",
+                    text = if (isSignedIn) {
+                        "Signed in on this device"
+                    } else {
+                        "Not signed in. Sign in to sync squads."
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textSecondary,
                 )
             }
             TextButton(
-                onClick = onSignOut,
+                onClick = if (isSignedIn) onSignOut else onSignIn,
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Sign out", color = colors.textGold)
+                Text(
+                    text = if (isSignedIn) "Sign out" else "Sign in",
+                    color = colors.textGold,
+                )
             }
         }
 

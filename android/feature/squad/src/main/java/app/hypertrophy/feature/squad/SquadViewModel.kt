@@ -35,8 +35,11 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import java.time.LocalDate
 import java.util.UUID
@@ -92,6 +95,7 @@ data class SquadUiState(
     val invitations: List<SquadInvitationUi> = emptyList(),
     val isCreatingSquad: Boolean = false,
     val isJoiningSquad: Boolean = false,
+    val signInRequired: Boolean = false,
     val respondingInvitationIds: Set<String> = emptySet(),
     val error: String? = null,
     val notice: String? = null,
@@ -173,8 +177,13 @@ class SquadViewModel @Inject constructor(
      */
     fun loadSquads() {
         viewModelScope.launch {
+            // Squad data lives in D1 and is scoped to the Clerk account. Skip
+            // the round trip while signed out so the UI does not decode a 401
+            // error body as a squad list.
+            if (tokenProvider.currentToken().isNullOrBlank()) return@launch
             val response = runCatching {
-                client.get("$baseUrl/squads").body<SquadListResponse>()
+                val http = client.get("$baseUrl/squads")
+                if (http.status.isSuccess()) http.body<SquadListResponse>() else null
             }.getOrNull() ?: return@launch
 
             val now = System.currentTimeMillis()
@@ -186,8 +195,13 @@ class SquadViewModel @Inject constructor(
                     completeRoster = false,
                 )
             }
-            _state.update { it.copy(error = null) }
+            _state.update { it.copy(error = null, signInRequired = false) }
         }
+    }
+
+    /** Clears the sign-in prompt after the app layer reports an active session. */
+    fun clearSignInRequirement() {
+        _state.update { it.copy(error = null, signInRequired = false) }
     }
 
     fun createSquad(name: String) {
@@ -196,20 +210,47 @@ class SquadViewModel @Inject constructor(
             _state.update { it.copy(error = "Squad name required") }
             return
         }
-        _state.update { it.copy(isCreatingSquad = true) }
+        _state.update { it.copy(isCreatingSquad = true, error = null) }
         viewModelScope.launch {
             try {
-                runCatching {
+                if (tokenProvider.currentToken().isNullOrBlank()) {
+                    _state.update {
+                        it.copy(error = SIGN_IN_MESSAGE, signInRequired = true)
+                    }
+                    return@launch
+                }
+                val response = runCatching {
                     client.post("$baseUrl/squads") {
                         contentType(ContentType.Application.Json)
                         setBody(CreateSquadRequest(name.trim()))
-                    }.body<SquadDto>()
-                }.onSuccess { squad ->
-                    cacheSquad(squad.copy(role = "owner"))
-                    loadSquads()
-                }.onFailure {
-                    _state.update { state -> state.copy(error = it.message) }
+                    }
+                }.getOrElse {
+                    _state.update { state ->
+                        state.copy(error = "Could not reach the squad service. Check your connection.")
+                    }
+                    return@launch
                 }
+                if (!response.status.isSuccess()) {
+                    _state.update { state ->
+                        state.copy(
+                            error = response.squadError(
+                                fallback = "Could not create squad. Try again.",
+                                badRequest = "Squad name must be 2 to 60 characters.",
+                            ),
+                            signInRequired = response.status == HttpStatusCode.Unauthorized,
+                        )
+                    }
+                    return@launch
+                }
+                val squad = runCatching { response.body<SquadDto>() }.getOrElse {
+                    _state.update { state ->
+                        state.copy(error = "The squad service returned an unexpected response.")
+                    }
+                    return@launch
+                }
+                cacheSquad(squad.copy(role = "owner"))
+                _state.update { it.copy(error = null, signInRequired = false) }
+                loadSquads()
             } finally {
                 _state.update { it.copy(isCreatingSquad = false) }
             }
@@ -223,34 +264,66 @@ class SquadViewModel @Inject constructor(
             _state.update { it.copy(error = "Invalid invite code") }
             return
         }
-        _state.update { it.copy(isJoiningSquad = true) }
+        _state.update { it.copy(isJoiningSquad = true, error = null) }
         viewModelScope.launch {
             try {
-                runCatching {
+                if (tokenProvider.currentToken().isNullOrBlank()) {
+                    _state.update {
+                        it.copy(error = SIGN_IN_MESSAGE, signInRequired = true)
+                    }
+                    return@launch
+                }
+                val response = runCatching {
                     client.post("$baseUrl/squads/join") {
                         contentType(ContentType.Application.Json)
                         setBody(JoinSquadRequest(normalized))
-                    }.body<JoinSquadResponse>()
-                }.onSuccess { response ->
-                    val squad = SquadDto(
-                        id = response.squadId,
-                        name = response.name,
-                        inviteCode = normalized,
-                        createdAt = response.joinedAt,
-                        role = "athlete",
-                    )
-                    cacheSquad(squad)
-                    selectSquad(response.squadId)
-                    loadSquads()
-                }.onFailure {
-                    _state.update { state ->
-                        state.copy(error = it.message ?: "Could not join squad")
                     }
+                }.getOrElse {
+                    _state.update { state ->
+                        state.copy(error = "Could not reach the squad service. Check your connection.")
+                    }
+                    return@launch
                 }
+                if (!response.status.isSuccess()) {
+                    _state.update { state ->
+                        state.copy(
+                            error = response.squadError(
+                                fallback = "Could not join squad. Try again.",
+                                badRequest = "That invite code was not accepted.",
+                            ),
+                            signInRequired = response.status == HttpStatusCode.Unauthorized,
+                        )
+                    }
+                    return@launch
+                }
+                val join = runCatching { response.body<JoinSquadResponse>() }.getOrElse {
+                    _state.update { state ->
+                        state.copy(error = "The squad service returned an unexpected response.")
+                    }
+                    return@launch
+                }
+                val squad = SquadDto(
+                    id = join.squadId,
+                    name = join.name,
+                    inviteCode = normalized,
+                    createdAt = join.joinedAt,
+                    role = "athlete",
+                )
+                cacheSquad(squad)
+                _state.update { it.copy(error = null, signInRequired = false) }
+                selectSquad(join.squadId)
+                loadSquads()
             } finally {
                 _state.update { it.copy(isJoiningSquad = false) }
             }
         }
+    }
+
+    private fun HttpResponse.squadError(fallback: String, badRequest: String): String = when {
+        status == HttpStatusCode.Unauthorized -> SIGN_IN_MESSAGE
+        status == HttpStatusCode.BadRequest -> badRequest
+        status.value >= 500 -> "Squad service is unavailable. Try again."
+        else -> fallback
     }
 
     fun selectSquad(squadId: String) {
@@ -863,6 +936,7 @@ class SquadViewModel @Inject constructor(
     }
 
     companion object {
+        private const val SIGN_IN_MESSAGE = "Sign in to create or join a squad."
         const val MIN_REST_SECONDS = 15
         const val MAX_REST_SECONDS = 300
         const val DEFAULT_REST_SECONDS = 90

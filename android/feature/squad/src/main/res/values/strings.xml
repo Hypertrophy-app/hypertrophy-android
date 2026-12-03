@@ -57,6 +57,9 @@
     <string name="squad_create_button">Create squad</string>
     <string name="squad_code_label">Invite code</string>
     <string name="squad_join_button">Join squad</string>
+    <string name="squad_sign_in_title">Squads need an account</string>
+    <string name="squad_sign_in_hint">Sign in to create or join a squad. Workouts stay on this device and sync when you sign in.</string>
+    <string name="squad_sign_in_button">Sign in</string>
     <string name="squad_list_title">Your squads</string>
     <string name="squad_empty">No squads cached yet. Create one or join with a code.</string>
     <string name="squad_select">Connect</string>

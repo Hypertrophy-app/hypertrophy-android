@@ -61,6 +61,8 @@ import kotlinx.coroutines.flow.collect
 fun SquadRoute(
     onOpenGamification: (String) -> Unit,
     onOpenWorkout: (String) -> Unit,
+    signedIn: Boolean,
+    onSignIn: () -> Unit,
     initialInviteCode: String? = null,
     viewModel: SquadViewModel = hiltViewModel(),
 ) {
@@ -74,10 +76,13 @@ fun SquadRoute(
     }
     var requestedNotifications by remember { mutableStateOf(false) }
 
-    LaunchedEffect(initialInviteCode) {
-        if (!initialInviteCode.isNullOrBlank()) {
+    LaunchedEffect(initialInviteCode, signedIn) {
+        if (!initialInviteCode.isNullOrBlank() && signedIn) {
             viewModel.joinByCode(initialInviteCode)
         }
+    }
+    LaunchedEffect(signedIn) {
+        if (signedIn) viewModel.clearSignInRequirement()
     }
     LaunchedEffect(viewModel) {
         viewModel.navigationEvents.collect { event ->
@@ -101,7 +106,10 @@ fun SquadRoute(
     val shareTemplate = stringResource(R.string.squad_share_message)
     SquadScreen(
         state = state,
+        signedIn = signedIn,
+        initialInviteCode = initialInviteCode,
         notificationsGranted = notificationsGranted,
+        onSignIn = onSignIn,
         onRequestNotifications = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -140,7 +148,9 @@ fun SquadRoute(
 @Composable
 fun SquadScreen(
     state: SquadUiState,
+    signedIn: Boolean,
     notificationsGranted: Boolean,
+    onSignIn: () -> Unit,
     onRequestNotifications: () -> Unit,
     onCreateSquad: (String) -> Unit,
     onJoinByCode: (String) -> Unit,
@@ -158,11 +168,14 @@ fun SquadScreen(
     onRefresh: () -> Unit,
     onOpenHostWorkout: (String) -> Unit,
     onOpenGamification: (String) -> Unit,
+    initialInviteCode: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPhoenixColors.current
     var squadName by rememberSaveable { mutableStateOf("") }
-    var inviteCode by rememberSaveable { mutableStateOf("") }
+    var inviteCode by rememberSaveable {
+        mutableStateOf(initialInviteCode?.let(InviteCode::normalize).orEmpty())
+    }
     var chatDraft by rememberSaveable { mutableStateOf("") }
     var restDraft by rememberSaveable { mutableStateOf("90") }
     var inviteNote by rememberSaveable { mutableStateOf("") }
@@ -175,6 +188,11 @@ fun SquadScreen(
         chatDraft = ""
         restDraft = "90"
         inviteNote = ""
+    }
+    LaunchedEffect(initialInviteCode) {
+        if (!initialInviteCode.isNullOrBlank()) {
+            inviteCode = InviteCode.normalize(initialInviteCode)
+        }
     }
 
     Column(
@@ -211,53 +229,72 @@ fun SquadScreen(
             color = colors.textSecondary,
         )
 
-        SquadCard {
-            Text(
-                text = stringResource(R.string.squad_create_section),
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.textSecondary,
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = squadName,
-                    onValueChange = { squadName = it.take(60) },
-                    label = { Text(stringResource(R.string.squad_name_label)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
+        if (signedIn && !state.signInRequired) {
+            SquadCard {
+                Text(
+                    text = stringResource(R.string.squad_create_section),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.textSecondary,
                 )
-                GoldButton(
-                    label = stringResource(R.string.squad_create_button),
-                    enabled = !state.isCreatingSquad,
-                    onClick = { onCreateSquad(squadName) },
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = squadName,
+                        onValueChange = { squadName = it.take(60) },
+                        label = { Text(stringResource(R.string.squad_name_label)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GoldButton(
+                        label = stringResource(R.string.squad_create_button),
+                        enabled = !state.isCreatingSquad,
+                        onClick = { onCreateSquad(squadName) },
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = inviteCode,
+                        onValueChange = {
+                            inviteCode = it.uppercase(Locale.US).filter(Char::isLetterOrDigit).take(6)
+                        },
+                        label = { Text(stringResource(R.string.squad_code_label)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GoldButton(
+                        label = stringResource(R.string.squad_join_button),
+                        enabled = !state.isJoiningSquad,
+                        onClick = { onJoinByCode(inviteCode) },
+                    )
+                }
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = inviteCode,
-                    onValueChange = {
-                        inviteCode = it.uppercase(Locale.US).filter(Char::isLetterOrDigit).take(6)
-                    },
-                    label = { Text(stringResource(R.string.squad_code_label)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
+        } else {
+            SquadCard(highlighted = true) {
+                Text(
+                    text = stringResource(R.string.squad_sign_in_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = stringResource(R.string.squad_sign_in_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
                 )
                 GoldButton(
-                    label = stringResource(R.string.squad_join_button),
-                    enabled = !state.isJoiningSquad,
-                    onClick = { onJoinByCode(inviteCode) },
+                    label = stringResource(R.string.squad_sign_in_button),
+                    onClick = onSignIn,
                 )
             }
         }
 
         state.error?.let { message ->
             Text(
-                text = stringResource(R.string.squad_error_prefix, message),
+                text = message,
                 color = colors.formErrorCrimson,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

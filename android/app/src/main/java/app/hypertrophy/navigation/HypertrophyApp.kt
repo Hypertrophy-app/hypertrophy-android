@@ -13,6 +13,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.compose.ui.res.stringResource
 import app.hypertrophy.R
+import app.hypertrophy.auth.AuthGateRoute
 import app.hypertrophy.auth.SessionStore
 import app.hypertrophy.core.designsystem.component.FireTransitionContainer
 import app.hypertrophy.feature.coach.CoachRoute
@@ -46,7 +47,7 @@ fun HypertrophyApp(inviteLink: InviteLinkEvent = InviteLinkEvent(null)) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val currentTab = tabForRoute(currentRoute)
-    val showChrome = currentRoute?.startsWith("coach") != true
+    val showChrome = currentRoute?.startsWith("coach") != true && currentRoute != "auth"
 
     // hypertrophy://join/<CODE> deep links land here from MainActivity.
     LaunchedEffect(inviteLink.id) {
@@ -66,6 +67,18 @@ fun HypertrophyApp(inviteLink: InviteLinkEvent = InviteLinkEvent(null)) {
             navController.navigate("coach")
         } else {
             navController.navigate("coach?workoutId=${Uri.encode(workoutId)}")
+        }
+    }
+    val openAuth: () -> Unit = {
+        navController.navigate("auth") { launchSingleTop = true }
+    }
+
+    // Clerk reports an active session asynchronously after the code is
+    // verified. Leave the gate as soon as that happens, returning to the tab
+    // that requested sign-in.
+    LaunchedEffect(session, currentRoute) {
+        if (session != null && currentRoute == "auth") {
+            navController.popBackStack()
         }
     }
 
@@ -125,6 +138,8 @@ fun HypertrophyApp(inviteLink: InviteLinkEvent = InviteLinkEvent(null)) {
             }
             composable("squad") {
                 SquadRoute(
+                    signedIn = session != null,
+                    onSignIn = openAuth,
                     onOpenGamification = { squadId ->
                         navController.navigate("gamification/${Uri.encode(squadId)}") {
                             launchSingleTop = true
@@ -142,12 +157,17 @@ fun HypertrophyApp(inviteLink: InviteLinkEvent = InviteLinkEvent(null)) {
             composable("profile") {
                 ProfileRoute(
                     accountEmail = accountLabel,
+                    isSignedIn = session != null,
+                    onSignIn = openAuth,
                     onSignOut = { if (session != null) SessionStore.signOut() },
                     onOpenProgress = { navController.navigate("progress") },
                 )
             }
             composable("progress") {
                 ProgressRoute(onBack = { navController.popBackStack() })
+            }
+            composable("auth") {
+                AuthGateRoute()
             }
             composable("home") {
                 HomeScreen(onStartWorkout = { openCoach("") })
@@ -158,6 +178,8 @@ fun HypertrophyApp(inviteLink: InviteLinkEvent = InviteLinkEvent(null)) {
             ) { entry ->
                 val code = entry.arguments?.getString("code").orEmpty()
                 SquadRoute(
+                    signedIn = session != null,
+                    onSignIn = openAuth,
                     initialInviteCode = code,
                     onOpenGamification = { squadId ->
                         navController.navigate("gamification/${Uri.encode(squadId)}") {
