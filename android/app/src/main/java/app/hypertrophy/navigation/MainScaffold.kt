@@ -22,11 +22,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -94,59 +94,54 @@ fun MainScaffold(
         },
         bottomBar = {
             if (showBottomBar) {
-                BottomAppBar(
-                    containerColor = colors.surface,
-                    actions = {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
+                // NavigationBar handles the system navigation-bar inset itself.
+                // Nesting NavigationBarItems inside BottomAppBar clipped their
+                // labels on devices with a gesture or button navigation bar.
+                NavigationBar(containerColor = colors.surface) {
+                    val tabs = listOf(
+                        TabItem("today", stringResource(R.string.nav_today), Icons.Filled.Home),
+                        TabItem("workouts", stringResource(R.string.nav_workouts), Icons.AutoMirrored.Filled.List),
+                    )
+                    tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentRoute == tab.route,
+                            onClick = { selectTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    // The start button lives in the middle slot instead of
+                    // leaving the centre of the bottom bar empty.
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        FloatingActionButton(
+                            onClick = { fabExpanded = !fabExpanded },
+                            containerColor = colors.crimsonPrimary,
                         ) {
-                            val tabs = listOf(
-                                TabItem("today", stringResource(R.string.nav_today), Icons.Filled.Home),
-                                TabItem("workouts", stringResource(R.string.nav_workouts), Icons.AutoMirrored.Filled.List),
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.nav_start),
+                                tint = colors.onCrimson,
                             )
-                            tabs.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = currentRoute == tab.route,
-                                    onClick = { selectTab(tab.route) },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            // The start button lives in the middle slot instead of
-                            // leaving the centre of the bottom bar empty.
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                FloatingActionButton(
-                                    onClick = { fabExpanded = !fabExpanded },
-                                    containerColor = colors.crimsonPrimary,
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Add,
-                                        contentDescription = stringResource(R.string.nav_start),
-                                        tint = colors.onCrimson,
-                                    )
-                                }
-                            }
-                            val tabs2 = listOf(
-                                TabItem("squad", stringResource(R.string.nav_squad), Icons.Filled.Star),
-                                TabItem("you", stringResource(R.string.nav_you), Icons.Filled.Person),
-                            )
-                            tabs2.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = currentRoute == tab.route,
-                                    onClick = { selectTab(tab.route) },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
                         }
-                    },
-                )
+                    }
+                    val tabs2 = listOf(
+                        TabItem("squad", stringResource(R.string.nav_squad), Icons.Filled.Star),
+                        TabItem("you", stringResource(R.string.nav_you), Icons.Filled.Person),
+                    )
+                    tabs2.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentRoute == tab.route,
+                            onClick = { selectTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
         },
     ) { padding ->
