@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.hypertrophy.core.designsystem.component.PhoenixDetailHeader
+import app.hypertrophy.core.designsystem.component.phoenixCard
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
 import app.hypertrophy.feature.profile.R
@@ -64,25 +66,11 @@ fun ProgressScreen(
     var showHistory by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize().background(colors.canvas)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(
-                onClick = onBack,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.progress_back), color = colors.textGold)
-            }
-            Text(
-                text = stringResource(R.string.progress_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        PhoenixDetailHeader(
+            title = stringResource(R.string.progress_title),
+            backContentDescription = stringResource(R.string.progress_back),
+            onBack = onBack,
+        )
 
         Row(
             modifier = Modifier

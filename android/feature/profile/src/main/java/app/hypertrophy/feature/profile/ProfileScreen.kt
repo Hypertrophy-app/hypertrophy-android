@@ -49,6 +49,10 @@ import androidx.health.connect.client.PermissionController
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hypertrophy.core.data.local.PersonalRecordWithExercise
+import app.hypertrophy.core.designsystem.component.PhoenixLayout
+import app.hypertrophy.core.designsystem.component.PhoenixScreenHeader
+import app.hypertrophy.core.designsystem.component.PhoenixSectionLabel
+import app.hypertrophy.core.designsystem.component.phoenixCard
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
@@ -113,7 +117,7 @@ fun ProfileScreen(
             .background(colors.canvas)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(PhoenixLayout.SectionGap),
     ) {
         ProfileHeader(state = state)
         StatsGrid(state = state)
@@ -267,8 +271,9 @@ private fun ProfileHeader(state: ProfileUiState) {
             Text(
                 text = "PROFILE",
                 style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = 26.sp,
-                    lineHeight = 28.sp,
+                    fontSize = 28.sp,
+                    lineHeight = 32.sp,
+                    letterSpacing = 0.6.sp,
                 ),
                 color = colors.textPrimary,
             )
@@ -338,7 +343,7 @@ private fun StatTile(
     val colors = LocalPhoenixColors.current
     Column(
         modifier = modifier
-            .background(colors.surface, RoundedCornerShape(16.dp))
+            .phoenixCard(color = colors.surface)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -983,11 +988,8 @@ private fun HealthConnectCard(
 
 @Composable
 private fun SectionTitle(text: String) {
-    val colors = LocalPhoenixColors.current
-    Text(
-        text = text.uppercase(Locale.US),
-        style = MaterialTheme.typography.titleSmall,
-        color = colors.textSecondary,
+    PhoenixSectionLabel(
+        text = text,
     )
 }
 

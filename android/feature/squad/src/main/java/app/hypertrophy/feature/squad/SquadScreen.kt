@@ -50,6 +50,10 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.hypertrophy.core.data.catalog.ExerciseCatalog
+import app.hypertrophy.core.designsystem.component.PhoenixLayout
+import app.hypertrophy.core.designsystem.component.PhoenixScreenHeader
+import app.hypertrophy.core.designsystem.component.PhoenixSectionLabel
+import app.hypertrophy.core.designsystem.component.phoenixCard
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
 import java.text.SimpleDateFormat
@@ -203,30 +207,17 @@ fun SquadScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.squad_title),
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = 28.sp,
-                    lineHeight = 30.sp,
-                ),
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = onRefresh,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.squad_refresh), color = colors.textGold)
-            }
-        }
-        Text(
-            text = stringResource(R.string.squad_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.textSecondary,
+        PhoenixScreenHeader(
+            title = stringResource(R.string.squad_title),
+            subtitle = stringResource(R.string.squad_subtitle),
+            trailing = {
+                TextButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.squad_refresh), color = colors.textGold)
+                }
+            },
         )
 
         if (signedIn && !state.signInRequired) {
@@ -1171,10 +1162,7 @@ private fun SquadCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                color = if (highlighted) colors.elevated else colors.surface,
-                shape = RoundedCornerShape(16.dp),
-            )
+            .phoenixCard(color = if (highlighted) colors.elevated else colors.surface)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
@@ -1204,11 +1192,8 @@ private fun GoldButton(
 
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    val colors = LocalPhoenixColors.current
-    Text(
-        text = text.uppercase(Locale.US),
-        style = MaterialTheme.typography.titleSmall,
-        color = colors.textSecondary,
+    PhoenixSectionLabel(
+        text = text,
         modifier = modifier,
     )
 }

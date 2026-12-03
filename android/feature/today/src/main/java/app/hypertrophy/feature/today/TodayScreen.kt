@@ -39,7 +39,10 @@ import app.hypertrophy.core.data.catalog.ExerciseCatalog
 import app.hypertrophy.core.data.local.ChallengeEntity
 import app.hypertrophy.core.data.local.ScheduledWorkoutEntity
 import app.hypertrophy.core.data.squad.TeammateSetProgress
+import app.hypertrophy.core.designsystem.component.PhoenixLayout
+import app.hypertrophy.core.designsystem.component.PhoenixScreenHeader
 import app.hypertrophy.core.designsystem.component.PhoenixSharedKeys
+import app.hypertrophy.core.designsystem.component.phoenixCard
 import app.hypertrophy.core.designsystem.component.sharedFireElement
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
@@ -92,37 +95,26 @@ fun TodayScreen(
             .background(colors.canvas)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(PhoenixLayout.SectionGap),
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "TODAY",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = 28.sp,
-                        lineHeight = 30.sp,
-                    ),
-                    color = colors.textPrimary,
-                )
-                Text(
-                    text = dateFormatter.format(LocalDate.now()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "${state.streakDays}",
-                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = 26.sp, lineHeight = 28.sp),
-                    color = colors.textGold,
-                )
-                Text(
-                    text = "day streak",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary,
-                )
-            }
-        }
+        PhoenixScreenHeader(
+            title = "Today",
+            subtitle = dateFormatter.format(LocalDate.now()),
+            trailing = {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "${state.streakDays}",
+                        style = MaterialTheme.typography.headlineLarge.copy(fontSize = 26.sp, lineHeight = 28.sp),
+                        color = colors.textGold,
+                    )
+                    Text(
+                        text = "day streak",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary,
+                    )
+                }
+            },
+        )
 
         if (layout.visibleCards().isEmpty()) {
             Text(
@@ -207,7 +199,7 @@ private fun TodayCardShell(
         modifier = Modifier
             .fillMaxWidth()
             .then(morphModifier)
-            .background(colors.surface, RoundedCornerShape(20.dp)),
+            .phoenixCard(color = colors.surface),
     ) {
         // The whole header row is the collapse control so the card stays one
         // tap away from folding down to a title strip.

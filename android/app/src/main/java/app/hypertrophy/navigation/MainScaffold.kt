@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
@@ -158,7 +159,11 @@ fun MainScaffold(
                         .matchParentSize()
                         .clickable(onClickLabel = stringResource(R.string.nav_dismiss_start_menu)) {
                             fabExpanded = false
-                        },
+                        }
+                        .background(
+                            color = colors.canvas.copy(alpha = 0.72f),
+                            shape = CircleShape,
+                        ),
                 )
                 Column(
                     modifier = Modifier

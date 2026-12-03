@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.hypertrophy.core.designsystem.component.PhoenixDetailHeader
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.core.designsystem.theme.PhoenixMonoTextStyle
 import kotlin.math.round
@@ -76,32 +77,22 @@ fun GamificationScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(
-                onClick = onBack,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(text = stringResource(R.string.gamification_back), color = colors.textGold)
-            }
-            Text(
-                text = stringResource(R.string.gamification_title),
-                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp),
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = onRefresh,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.gamification_refresh),
-                    color = colors.textGold,
-                )
-            }
-        }
+        PhoenixDetailHeader(
+            title = stringResource(R.string.gamification_title),
+            backContentDescription = stringResource(R.string.gamification_back),
+            onBack = onBack,
+            trailing = {
+                TextButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.gamification_refresh),
+                        color = colors.textGold,
+                    )
+                }
+            },
+        )
         Text(
             text = stringResource(R.string.gamification_week, state.weekKey),
             style = PhoenixMonoTextStyle.copy(fontSize = 13.sp),

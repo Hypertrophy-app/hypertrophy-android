@@ -75,6 +75,8 @@ import app.hypertrophy.core.data.local.WorkoutTemplateEntity
 import app.hypertrophy.core.data.plan.TempoTarget
 import app.hypertrophy.core.data.plan.WorkoutPlanCodec
 import app.hypertrophy.core.designsystem.component.PhoenixIgnitionButton
+import app.hypertrophy.core.designsystem.component.PhoenixLayout
+import app.hypertrophy.core.designsystem.component.PhoenixScreenHeader
 import app.hypertrophy.core.designsystem.component.PhoenixSharedKeys
 import app.hypertrophy.core.designsystem.component.sharedFireElement
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
@@ -330,12 +332,18 @@ fun WorkoutBuilderScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvas)
-            .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+            .padding(horizontal = PhoenixLayout.ScreenHorizontal),
+        verticalArrangement = Arrangement.spacedBy(PhoenixLayout.SectionGap),
+        contentPadding = PaddingValues(top = PhoenixLayout.ScreenTop, bottom = 28.dp),
     ) {
+        item {
+            PhoenixScreenHeader(
+                title = "Workouts",
+                subtitle = "Plan the week, then build the session.",
+            )
+        }
+
         if (notice != null) {
             item {
                 NoticeBanner(notice = notice, onDismiss = onDismissNotice)
