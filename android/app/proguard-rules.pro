@@ -21,12 +21,8 @@
 }
 -keep class com.google.mediapipe.framework.** { *; }
 
-# SceneView / Filament native methods and rendering classes (catalog-pinned).
--keep class io.github.sceneview.** { *; }
--keep class com.google.android.filament.** { *; }
--keepclasseswithmembernames class * {
-    native <methods>;
-}
+# MediaPipe native methods used by the local pose coach.
+-keep class com.google.mediapipe.framework.** { *; }
 
 # Kotlin coroutines and serialization used by Ktor and Room.
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}

@@ -51,7 +51,6 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mediapipe.tasks.vision)
-    implementation(libs.sceneview)
     implementation(libs.androidx.health.connect.client)
 
     testImplementation(libs.junit)

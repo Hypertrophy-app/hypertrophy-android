@@ -2,7 +2,6 @@ package app.hypertrophy.feature.workout
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.hypertrophy.core.data.assets.ExerciseModelCache
 import app.hypertrophy.core.data.catalog.ExerciseCatalog
 import app.hypertrophy.core.data.local.ExerciseEntity
 import app.hypertrophy.core.data.local.ReminderSettingsEntity
@@ -30,7 +29,6 @@ import app.hypertrophy.feature.workout.engine.ScheduleEngine
 import app.hypertrophy.feature.workout.engine.ScheduleRequestKind
 import app.hypertrophy.feature.workout.engine.SmartRescheduleEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -113,7 +111,6 @@ private data class PendingSchedule(
 class WorkoutBuilderViewModel @Inject constructor(
     private val trainingDao: TrainingDao,
     private val workoutDao: WorkoutDao,
-    private val modelCache: ExerciseModelCache,
     private val syncScheduler: SyncScheduler,
     private val reminderScheduler: ReminderScheduler,
 ) : ViewModel() {
@@ -182,13 +179,8 @@ class WorkoutBuilderViewModel @Inject constructor(
     private val _substitutionOptions = MutableStateFlow<List<RankedSubstitution>>(emptyList())
     val substitutionOptions: StateFlow<List<RankedSubstitution>> = _substitutionOptions
 
-    private val _modelFile = MutableStateFlow<File?>(null)
-    val modelFile: StateFlow<File?> = _modelFile
-
     private val _selectedExercise = MutableStateFlow<ExerciseEntity?>(null)
     val selectedExercise: StateFlow<ExerciseEntity?> = _selectedExercise
-
-    private var modelGeneration = 0
 
     private var pendingSchedule: PendingSchedule? = null
     private var dismissedSuggestionKey: String? = null
@@ -337,21 +329,11 @@ class WorkoutBuilderViewModel @Inject constructor(
     }
 
     fun selectExercise(exercise: ExerciseEntity) {
-        val generation = ++modelGeneration
         _selectedExercise.value = exercise
-        viewModelScope.launch {
-            val model = modelCache.cachedModel(exercise.id)
-                ?: modelCache.resolveModel(exercise.id)
-            if (generation == modelGeneration) {
-                _modelFile.value = model
-            }
-        }
     }
 
     fun clearSelection() {
-        modelGeneration += 1
         _selectedExercise.value = null
-        _modelFile.value = null
     }
 
     fun loadTemplate(templateId: String) {

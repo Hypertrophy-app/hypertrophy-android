@@ -17,14 +17,12 @@ import androidx.compose.ui.unit.dp
 import app.hypertrophy.core.data.local.ExerciseEntity
 import app.hypertrophy.core.designsystem.theme.LocalPhoenixColors
 import app.hypertrophy.feature.workout.R
-import java.io.File
 import org.json.JSONArray
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExerciseDetailSheet(
     exercise: ExerciseEntity,
-    modelFile: File?,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPhoenixColors.current
@@ -74,8 +72,6 @@ fun ExerciseDetailSheet(
                     color = colors.textSecondary,
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            ExerciseFormViewer(exercise = exercise, modelFile = modelFile)
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.planner_instructions),

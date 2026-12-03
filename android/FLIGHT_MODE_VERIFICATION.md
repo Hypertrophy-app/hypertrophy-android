@@ -6,8 +6,8 @@ submitting the release bundle.
 1. Enable airplane mode (no Wi-Fi, no mobile data).
 2. Cold-start the app. Confirm the splash and home dashboard render from Room
    cache without a network error screen.
-3. Open a previously cached exercise detail and confirm the 3D viewer loads the
-   `.glb` from `filesDir/models/<exerciseId>.glb` (see `ExerciseModelCache`).
+3. Open a previously cached exercise detail and confirm its instructions, muscles,
+   and equipment render from Room without a network request.
 4. Start a coach session, complete 3 sets of reps with the AI camera. Confirm:
    - Rep counter, ROM gauge, and tempo bar update live.
    - Auto set/rest detection logs each set.

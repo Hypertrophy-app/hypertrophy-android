@@ -182,7 +182,6 @@ object ExerciseCatalog {
         equipment = equipment,
         difficulty = difficulty,
         instructionsJson = jsonList(instructions),
-        glbAssetKey = "models/$id.glb",
         kinematicProfileType = kinematic,
         createdAt = 0L,
     )

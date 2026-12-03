@@ -19,8 +19,6 @@ ktor = "3.1.3"
 clerk = "1.5.0"
 camerax = "1.4.2"
 mediapipe = "0.10.21"
-# SceneView 4.76.0 requires compileSdk 37, AGP 9.4+, Kotlin 2.4, and JVM target 21.
-sceneview = "4.76.0"
 healthConnect = "1.1.0"
 kotlinxCoroutines = "1.10.2"
 datastore = "1.1.1"
@@ -30,7 +28,6 @@ json = "20240303"
 # Material icons are frozen at 1.7.x and no longer shipped by the Compose BOM.
 materialIcons = "1.7.8"
 
-# SceneView 4.76.0 requires compileSdk 37; AGP 9.4 supports API 37.
 compileSdk = "37"
 # MediaPipe Tasks (used by the pose coach) requires API 28 or newer.
 minSdk = "28"
@@ -77,7 +74,6 @@ androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.r
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipe" }
-sceneview = { module = "io.github.sceneview:sceneview", version.ref = "sceneview" }
 androidx-health-connect-client = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
 junit = { module = "junit:junit", version.ref = "junit" }
 

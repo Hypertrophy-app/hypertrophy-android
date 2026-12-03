@@ -107,7 +107,6 @@ fun WorkoutBuilderRoute(
     val calendarMode by viewModel.calendarMode.collectAsStateWithLifecycle()
     val suggestion by viewModel.banner.collectAsStateWithLifecycle()
     val selected by viewModel.selectedExercise.collectAsStateWithLifecycle()
-    val modelFile by viewModel.modelFile.collectAsStateWithLifecycle()
     val draftTitle by viewModel.draftTitle.collectAsStateWithLifecycle()
     val editingTemplateId by viewModel.editingTemplateId.collectAsStateWithLifecycle()
     val startWorkoutId by viewModel.startWorkoutId.collectAsStateWithLifecycle()
@@ -247,7 +246,6 @@ fun WorkoutBuilderRoute(
     selected?.let { exercise ->
         ExerciseDetailSheet(
             exercise = exercise,
-            modelFile = modelFile,
             onDismiss = viewModel::clearSelection,
         )
     }
