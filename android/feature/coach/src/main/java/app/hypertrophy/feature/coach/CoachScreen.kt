@@ -266,7 +266,7 @@ fun CoachScreen(
                 Text(
                     text = notice,
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.textGold,
+                    color = colors.textFlare,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -290,7 +290,7 @@ fun CoachScreen(
                 Text(
                     text = message,
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.formErrorCrimson,
+                    color = colors.heat,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
@@ -378,7 +378,7 @@ private fun CameraLensToggle(
                 .size(48.dp)
                 .clip(CircleShape)
                 .background(colors.surface.copy(alpha = 0.88f))
-                .border(1.dp, colors.solarGold.copy(alpha = 0.55f), CircleShape)
+                .border(1.dp, colors.flare.copy(alpha = 0.55f), CircleShape)
                 .clickable(onClick = onToggle, onClickLabel = label)
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
@@ -386,7 +386,7 @@ private fun CameraLensToggle(
             Text(
                 text = stringResource(R.string.coach_camera_flip_short),
                 style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 12.sp),
-                color = colors.textGold,
+                color = colors.textFlare,
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -440,13 +440,13 @@ private fun CoachTopBar(
                     append(state.targetSets)
                 },
                 style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 16.sp),
-                color = colors.textGold,
+                color = colors.textFlare,
             )
             Spacer(modifier = Modifier.width(16.dp))
             Text(
                 text = "End session",
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.formErrorCrimson,
+                color = colors.heat,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
@@ -495,13 +495,13 @@ private fun ExerciseQueueStrip(
         queue.forEachIndexed { index, item ->
             val complete = item.completedSets >= item.targetSets
             val background = when {
-                item.isCurrent -> colors.crimsonPrimary
-                complete -> colors.solarGold.copy(alpha = 0.22f)
+                item.isCurrent -> colors.ember
+                complete -> colors.flare.copy(alpha = 0.22f)
                 else -> colors.surface.copy(alpha = 0.86f)
             }
             val contentColor = when {
-                item.isCurrent -> colors.onCrimson
-                complete -> colors.solarGold
+                item.isCurrent -> colors.onEmber
+                complete -> colors.flare
                 else -> colors.textSecondary
             }
             Text(
@@ -517,7 +517,7 @@ private fun ExerciseQueueStrip(
                     .background(background)
                     .border(
                         1.dp,
-                        if (complete && !item.isCurrent) colors.solarGold.copy(alpha = 0.6f)
+                        if (complete && !item.isCurrent) colors.flare.copy(alpha = 0.6f)
                         else colors.canvas.copy(alpha = 0f),
                         RoundedCornerShape(50),
                     )
@@ -571,7 +571,7 @@ private fun ExerciseKindChips(
             },
             selected = autoClassify,
             onClick = onToggleAutoClassify,
-            accent = colors.solarGold,
+            accent = colors.flare,
         )
     }
 }
@@ -585,13 +585,13 @@ private fun Chip(
 ) {
     val colors = LocalPhoenixColors.current
     val background = when {
-        selected -> (accent ?: colors.crimsonPrimary).copy(alpha = 0.9f)
+        selected -> (accent ?: colors.ember).copy(alpha = 0.9f)
         else -> colors.surface.copy(alpha = 0.82f)
     }
     val contentColor = when {
         !selected -> colors.textSecondary
-        accent == colors.solarGold -> colors.onGold
-        else -> colors.onCrimson
+        accent == colors.flare -> colors.onFlare
+        else -> colors.onEmber
     }
 
     Text(
@@ -622,7 +622,7 @@ private fun CameraAimBanner(aim: CameraAim) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surface.copy(alpha = 0.9f))
-            .border(1.dp, colors.solarGold.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+            .border(1.dp, colors.flare.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -635,7 +635,7 @@ private fun CameraAimBanner(aim: CameraAim) {
             Text(
                 text = "${aim.progressPercent}%",
                 style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 16.sp),
-                color = colors.textGold,
+                color = colors.textFlare,
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -654,7 +654,7 @@ private fun CameraAimBanner(aim: CameraAim) {
                     .fillMaxHeight()
                     .fillMaxWidth(progress)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(colors.solarGold),
+                    .background(colors.flare),
             )
         }
     }
@@ -668,8 +668,8 @@ private fun FormBanner(cue: FormCue) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(colors.formErrorCrimson.copy(alpha = 0.18f))
-            .border(1.dp, colors.formErrorCrimson.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+            .background(colors.heat.copy(alpha = 0.18f))
+            .border(1.dp, colors.heat.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -677,7 +677,7 @@ private fun FormBanner(cue: FormCue) {
             modifier = Modifier
                 .size(10.dp)
                 .clip(CircleShape)
-                .background(colors.formErrorCrimson),
+                .background(colors.heat),
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
@@ -731,7 +731,7 @@ private fun CoachHud(
             Text(
                 text = if (expanded) "HIDE" else "SHOW",
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.textGold,
+                color = colors.textFlare,
             )
         }
 
@@ -940,7 +940,7 @@ private fun TeammateTicker() {
                     if (teammate.isPr) append(" PR")
                 },
                 style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                color = if (teammate.isPr) colors.textGold else colors.textPrimary,
+                color = if (teammate.isPr) colors.textFlare else colors.textPrimary,
             )
         }
     }
@@ -970,7 +970,7 @@ private fun TempoBars(phase: RepPhase, tempoLabel: String, target: TempoTarget) 
             Text(
                 text = tempoLabel,
                 style = PhoenixMonoTextStyle.copy(fontSize = 16.sp, lineHeight = 18.sp),
-                color = colors.textGold,
+                color = colors.textFlare,
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -983,17 +983,17 @@ private fun TempoBars(phase: RepPhase, tempoLabel: String, target: TempoTarget) 
             TempoSegment(
                 weight = eccentricWeight,
                 active = active == 0,
-                color = colors.crimsonPrimary,
+                color = colors.ember,
             )
             TempoSegment(
                 weight = pauseWeight,
                 active = active == 1,
-                color = colors.emberOrange,
+                color = colors.ember,
             )
             TempoSegment(
                 weight = concentricWeight,
                 active = active == 2,
-                color = colors.solarGold,
+                color = colors.flare,
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -1089,9 +1089,9 @@ private fun DepthGauge(
                     .background(
                         Brush.horizontalGradient(
                             listOf(
-                                colors.crimsonPrimary,
-                                colors.emberOrange,
-                                colors.solarGold,
+                                colors.ember,
+                                colors.ember,
+                                colors.flare,
                             ),
                         ),
                     ),
@@ -1185,7 +1185,7 @@ private fun MusicChip(
             Text(
                 text = "ENABLE",
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.textGold,
+                color = colors.textFlare,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
@@ -1213,7 +1213,7 @@ private fun MusicChip(
             Text(
                 text = if (music.isPlaying) "PAUSE" else "PLAY",
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.textGold,
+                color = colors.textFlare,
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .wrapContentSize()
@@ -1407,10 +1407,10 @@ private fun RecapOverlay(
             Text(
                 text = "NEW PERSONAL RECORD",
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.onGold,
+                color = colors.onFlare,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(colors.solarGold)
+                    .background(colors.flare)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             )
         }
@@ -1509,7 +1509,7 @@ private fun RecapStat(label: String, value: String, modifier: Modifier = Modifie
         Text(
             text = value,
             style = PhoenixMonoTextStyle.copy(fontSize = 32.sp, lineHeight = 34.sp),
-            color = colors.textGold,
+            color = colors.textFlare,
         )
     }
 }

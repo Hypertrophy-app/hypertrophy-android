@@ -36,9 +36,9 @@ class RecoveryMapTest {
 
     @Test
     fun recoveryColorMapsToPhoenixTokens() {
-        assertEquals(Color(0xFFFF2A4B), recoveryColor(RecoveryStatus.FATIGUED, DarkPhoenixColors))
-        assertEquals(Color(0xFFFF6B1A), recoveryColor(RecoveryStatus.RECOVERING, DarkPhoenixColors))
-        assertEquals(Color(0xFFFFB800), recoveryColor(RecoveryStatus.PRIME, DarkPhoenixColors))
+        assertEquals(Color(0xFFF04438), recoveryColor(RecoveryStatus.FATIGUED, DarkPhoenixColors))
+        assertEquals(Color(0xFFFF6A2B), recoveryColor(RecoveryStatus.RECOVERING, DarkPhoenixColors))
+        assertEquals(Color(0xFFFFC247), recoveryColor(RecoveryStatus.PRIME, DarkPhoenixColors))
     }
 }
 

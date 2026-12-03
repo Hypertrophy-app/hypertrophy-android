@@ -62,9 +62,9 @@ fun recoveryColor(
     status: RecoveryStatus,
     colors: PhoenixColors,
 ): Color = when (status) {
-    RecoveryStatus.FATIGUED -> colors.formErrorCrimson
-    RecoveryStatus.RECOVERING -> colors.emberOrange
-    RecoveryStatus.PRIME -> colors.solarGold
+    RecoveryStatus.FATIGUED -> colors.heat
+    RecoveryStatus.RECOVERING -> colors.ember
+    RecoveryStatus.PRIME -> colors.flare
 }
 
 data class MuscleRecovery(

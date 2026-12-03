@@ -52,7 +52,7 @@ fun PhoenixIgnitionButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
             disabledContainerColor = Color.Transparent,
-            contentColor = colors.onCrimson,
+            contentColor = colors.onEmber,
             disabledContentColor = colors.textSecondary,
         ),
         modifier = modifier
@@ -68,15 +68,15 @@ fun PhoenixIgnitionButton(
                     else -> 10.dp
                 },
                 shape = RoundedCornerShape(20.dp),
-                ambientColor = if (enabled) colors.crimsonPrimary else Color.Transparent,
-                spotColor = if (enabled) colors.emberOrange else Color.Transparent,
+                ambientColor = if (enabled) colors.ember else Color.Transparent,
+                spotColor = if (enabled) colors.heat else Color.Transparent,
             )
             .background(
                 brush = Brush.horizontalGradient(
                     colors = if (enabled) {
                         listOf(
-                            colors.crimsonPrimary,
-                            lerp(colors.crimsonPrimary, colors.emberOrange, 0.4f),
+                            colors.ember,
+                            lerp(colors.ember, colors.heat, 0.55f),
                         )
                     } else {
                         listOf(colors.elevated, colors.elevated)
@@ -89,7 +89,7 @@ fun PhoenixIgnitionButton(
             text = text,
             style = typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = if (enabled) colors.onCrimson else colors.textSecondary,
+            color = if (enabled) colors.onEmber else colors.textSecondary,
         )
     }
 }

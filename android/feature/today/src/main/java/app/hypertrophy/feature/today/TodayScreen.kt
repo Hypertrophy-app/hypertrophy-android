@@ -105,7 +105,7 @@ fun TodayScreen(
                     Text(
                         text = "${state.streakDays}",
                         style = MaterialTheme.typography.headlineLarge.copy(fontSize = 26.sp, lineHeight = 28.sp),
-                        color = colors.textGold,
+                        color = colors.textFlare,
                     )
                     Text(
                         text = "day streak",
@@ -151,7 +151,7 @@ fun TodayScreen(
             ) {
                 Text(
                     text = if (customizing) "Done customizing" else "Customize cards",
-                    color = colors.textGold,
+                    color = colors.textFlare,
                 )
             }
             if (layout.collapsed.isNotEmpty()) {
@@ -177,7 +177,7 @@ fun TodayScreen(
             onClick = onOpenQuickWorkout,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text("Start quick workout", color = colors.textGold)
+            Text("Start quick workout", color = colors.textFlare)
         }
     }
 }
@@ -222,7 +222,7 @@ private fun TodayCardShell(
             Text(
                 text = if (collapsed) "SHOW" else "HIDE",
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.textGold,
+                color = colors.textFlare,
             )
         }
         if (!collapsed) {
@@ -260,7 +260,7 @@ private fun PlanCard(
             onClick = onOpenQuickWorkout,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text("Start quick workout", color = colors.textGold)
+            Text("Start quick workout", color = colors.textFlare)
         }
     } else {
         state.scheduled.forEach { scheduled ->
@@ -309,21 +309,21 @@ private fun ScheduleRow(
                     else -> "Training day"
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = if (scheduled.isCompleted) colors.textGold else colors.textSecondary,
+                color = if (scheduled.isCompleted) colors.textFlare else colors.textSecondary,
             )
         }
         if (scheduled.isRestDay || scheduled.isCompleted) {
             Text(
                 text = if (scheduled.isCompleted) "DONE" else "REST",
                 style = PhoenixMonoTextStyle.copy(fontSize = 11.sp, lineHeight = 13.sp),
-                color = if (scheduled.isCompleted) colors.textGold else colors.textSecondary,
+                color = if (scheduled.isCompleted) colors.textFlare else colors.textSecondary,
             )
         } else {
             TextButton(
                 onClick = { onStartWorkout(scheduled.id) },
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
-                Text("Start", color = colors.textGold)
+                Text("Start", color = colors.textFlare)
             }
         }
     }
@@ -363,7 +363,7 @@ private fun SquadTickerCard(progress: Map<String, TeammateSetProgress>) {
                 if (set.isPr) append(" PR")
             },
             style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 20.sp),
-            color = if (set.isPr) colors.textGold else colors.textPrimary,
+            color = if (set.isPr) colors.textFlare else colors.textPrimary,
         )
     }
 }
@@ -406,9 +406,9 @@ private fun RecoveryCard(state: TodayUiState) {
     state.muscleTraining.take(5).forEach { muscle ->
         val level = TodayInsights.recoveryLevel(muscle.lastTrainedAtMillis, now)
         val color = when (level) {
-            RecoveryLevel.FATIGUED -> colors.formErrorCrimson
-            RecoveryLevel.RECOVERING -> colors.emberOrange
-            RecoveryLevel.FRESH -> colors.solarGold
+            RecoveryLevel.FATIGUED -> colors.heat
+            RecoveryLevel.RECOVERING -> colors.ember
+            RecoveryLevel.FRESH -> colors.flare
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -464,7 +464,7 @@ private fun ConsistencyStrip(
             val col = index / rows
             val row = index % rows
             drawRect(
-                color = colors.textGold.copy(alpha = alpha),
+                color = colors.textFlare.copy(alpha = alpha),
                 topLeft = Offset(
                     x = gap + col * (cell + gap),
                     y = gap + row * (cell + gap),

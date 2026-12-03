@@ -1,124 +1,141 @@
 package app.hypertrophy.core.designsystem.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.sp
 import app.hypertrophy.core.designsystem.R
 
-val SpaceGrotesk = FontFamily(
-    Font(R.font.space_grotesk_medium, FontWeight.Medium),
-    Font(R.font.space_grotesk_semibold, FontWeight.SemiBold),
-    Font(R.font.space_grotesk_bold, FontWeight.Bold),
+/**
+ * Hanken Grotesk carries the whole system, display through label, matching the
+ * brand sheet: ExtraBold display, Bold titles, Regular body, tracked SemiBold
+ * labels.
+ */
+val HankenGrotesk = FontFamily(
+    Font(R.font.hanken_grotesk_regular, FontWeight.Normal),
+    Font(R.font.hanken_grotesk_medium, FontWeight.Medium),
+    Font(R.font.hanken_grotesk_semibold, FontWeight.SemiBold),
+    Font(R.font.hanken_grotesk_bold, FontWeight.Bold),
+    Font(R.font.hanken_grotesk_extrabold, FontWeight.ExtraBold),
 )
 
-val PlusJakartaSans = FontFamily(
-    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
-)
-
-val JetBrainsMono = FontFamily(
-    Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
-    Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
-)
-
-/** Tabular numerals keep live rep counts and rest timers from jittering. */
+/**
+ * Tabular numerals keep live rep counts, weights, and rest timers from
+ * jittering. Same family as the rest of the system, with `tnum` enabled.
+ */
 val PhoenixMonoTextStyle = TextStyle(
-    fontFamily = JetBrainsMono,
-    fontWeight = FontWeight.Medium,
+    fontFamily = HankenGrotesk,
+    fontWeight = FontWeight.Bold,
     fontFeatureSettings = "tnum",
     fontSize = 32.sp,
     lineHeight = 36.sp,
 )
 
+/** Tracked uppercase eyebrow used above section titles. */
+val PhoenixEyebrowTextStyle = TextStyle(
+    fontFamily = HankenGrotesk,
+    fontWeight = FontWeight.SemiBold,
+    letterSpacing = 1.2.sp,
+    fontSize = 10.sp,
+    lineHeight = 14.sp,
+)
+
 val PhoenixTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = SpaceGrotesk,
-        fontWeight = FontWeight.Bold,
-        fontSize = 48.sp,
+        fontFamily = HankenGrotesk,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 46.sp,
         lineHeight = 52.sp,
     ),
     displayMedium = TextStyle(
-        fontFamily = SpaceGrotesk,
-        fontWeight = FontWeight.Bold,
-        fontSize = 40.sp,
+        fontFamily = HankenGrotesk,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 38.sp,
         lineHeight = 44.sp,
     ),
-    headlineLarge = TextStyle(
-        fontFamily = SpaceGrotesk,
+    displaySmall = TextStyle(
+        fontFamily = HankenGrotesk,
         fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
         lineHeight = 38.sp,
     ),
-    headlineMedium = TextStyle(
-        fontFamily = SpaceGrotesk,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+    headlineLarge = TextStyle(
+        fontFamily = HankenGrotesk,
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
     ),
-    headlineSmall = TextStyle(
-        fontFamily = SpaceGrotesk,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
+    headlineMedium = TextStyle(
+        fontFamily = HankenGrotesk,
+        fontWeight = FontWeight.Bold,
+        fontSize = 26.sp,
         lineHeight = 32.sp,
     ),
+    headlineSmall = TextStyle(
+        fontFamily = HankenGrotesk,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+    ),
     titleLarge = TextStyle(
-        fontFamily = SpaceGrotesk,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = HankenGrotesk,
+        fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = SpaceGrotesk,
-        fontWeight = FontWeight.Medium,
+        fontFamily = HankenGrotesk,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
     ),
     titleSmall = TextStyle(
-        fontFamily = SpaceGrotesk,
-        fontWeight = FontWeight.Medium,
+        fontFamily = HankenGrotesk,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        lineHeight = 20.sp,
+        lineHeight = 22.sp,
     ),
     bodyLarge = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = HankenGrotesk,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 24.sp,
     ),
     bodyMedium = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = HankenGrotesk,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
     ),
     bodySmall = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = HankenGrotesk,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
     ),
     labelLarge = TextStyle(
-        fontFamily = PlusJakartaSans,
+        fontFamily = HankenGrotesk,
         fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.6.sp,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = 18.sp,
     ),
     labelMedium = TextStyle(
-        fontFamily = PlusJakartaSans,
-        fontWeight = FontWeight.Medium,
+        fontFamily = HankenGrotesk,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
         fontSize = 12.sp,
         lineHeight = 16.sp,
     ),
     labelSmall = TextStyle(
-        fontFamily = PlusJakartaSans,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
+        fontFamily = HankenGrotesk,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.2.sp,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
     ),
 )
 

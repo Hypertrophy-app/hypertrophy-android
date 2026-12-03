@@ -120,12 +120,12 @@ fun MainScaffold(
                     ) {
                         FloatingActionButton(
                             onClick = { fabExpanded = !fabExpanded },
-                            containerColor = colors.crimsonPrimary,
+                            containerColor = colors.ember,
                         ) {
                             Icon(
                                 Icons.Filled.Add,
                                 contentDescription = stringResource(R.string.nav_start),
-                                tint = colors.onCrimson,
+                                tint = colors.onEmber,
                             )
                         }
                     }
@@ -223,7 +223,7 @@ private fun RestTimerHud(
                 Text(
                     text = label,
                     style = PhoenixMonoTextStyle,
-                    color = colors.textGold,
+                    color = colors.textFlare,
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 TextButton(
@@ -236,7 +236,7 @@ private fun RestTimerHud(
                     onClick = onSkip,
                     modifier = Modifier.height(48.dp),
                 ) {
-                    Text(stringResource(R.string.rest_timer_skip), color = colors.formErrorCrimson)
+                    Text(stringResource(R.string.rest_timer_skip), color = colors.heat)
                 }
             }
             Box(
@@ -255,7 +255,7 @@ private fun RestTimerHud(
                     modifier = Modifier
                         .fillMaxWidth(progress.coerceIn(0f, 1f))
                         .height(4.dp)
-                        .background(colors.emberOrange),
+                        .background(colors.ember),
                 )
             }
         }

@@ -29,7 +29,7 @@ holds the identity, store assets, listing copy, and Data safety answers.
 ```
 hypertrophy/
   backend/   TypeScript Cloudflare Worker (Hono, Drizzle, Clerk, Zod, D1, R2, Durable Objects)
-  android/   Multi-module Android app (Compose, Hilt, Room, Ktor, MediaPipe, SceneView, CameraX)
+  android/   Multi-module Android app (Compose, Hilt, Room, Ktor, MediaPipe, CameraX)
 ```
 
 ## Backend
@@ -117,11 +117,11 @@ card/auth middleware contracts in `backend`.
 
 ### Current gaps
 
-- Local Room rows and outbox entries are owned by a device-local identity. Clerk
-  sign-in enables authenticated backend sync and squad network features; offline
-  training, planner, and local history remain available without a cloud round
-  trip. Network requests require a valid backend JWT when authenticated sync is
-  used.
+- Clerk is the only auth and the only identity. Every Room row, `sync_outbox`
+  entry, and network request is scoped to the signed-in Clerk user id, so the
+  app opens on the auth gate until an active session exists. There is no
+  device-local account and no second identity store. Training data stays in
+  Room on the device and syncs while a session token is available.
 - Firebase Cloud Messaging is not configured, so squad invites are delivered by
   invite code or deep link rather than push notifications. This avoids adding a
   paid cloud dependency to an otherwise local-first stack.
@@ -130,18 +130,18 @@ card/auth middleware contracts in `backend`.
 - The instrumentation (`androidTest`) lane is not executed because the build
   environment has no emulator. JVM unit tests, `testDebugUnitTest`, and
   `assembleDebug` are the enforced Android gates.
-- 3D exercise preview uses SceneView on the `compileSdk 37` baseline. Visual
-  confirmation on a physical device is still tracked in `docs/PHASE_6_STATUS.md`.
+- The 3D exercise preview was removed on 2026-12-03. `ExerciseFormViewer`, the
+  SceneView dependency, and the bundled GLB assets are gone; exercise detail is
+  the Compose sheet in `:feature:workout`. The Phase 6 pages in `docs/` are kept
+  as history and carry a removal notice.
 
 ### Dependency baseline note
 
 The platform baseline is `compileSdk 37` with Kotlin 2.4.21 and Compose BOM
 2026.06.01.
 
-- `io.github.sceneview:sceneview:4.76.0` is on the `:feature:workout` classpath
-  and powers `ExerciseFormViewer`. `.glb` models are cached locally in
-  `filesDir/models/<exerciseId>.glb` for offline use.
-- `com.clerk:clerk-android-api:1.5.0` is integrated for auth flows. The
+- `com.clerk:clerk-android-api:1.5.0` is integrated for auth flows and is the only
+  identity provider the app uses. The
   prebuilt `clerk-android-ui` artifact is not used; Phoenix keeps its own auth
   surfaces.
 - `androidx.health.connect:connect-client:1.1.0` is used for optional
@@ -153,9 +153,8 @@ Phoenix UI ships two themes driven by `LocalPhoenixColors`: Obsidian Forge (dark
 and Daylight Ash (light). Static font instances are bundled in
 `android/core/designsystem/src/main/res/font/`:
 
-- Space Grotesk: Medium, SemiBold, Bold
-- Plus Jakarta Sans: Regular, Medium, SemiBold
-- JetBrains Mono: Medium, Bold, tabular numerals via `tnum`
+- Hanken Grotesk: Regular, Medium, SemiBold, Bold, ExtraBold
+- One family across display, titles, body, and labels; tabular numerals via `tnum`
 
 Fonts are derived from the official Google Fonts variable sources and remain
 under the SIL Open Font License. License texts are in

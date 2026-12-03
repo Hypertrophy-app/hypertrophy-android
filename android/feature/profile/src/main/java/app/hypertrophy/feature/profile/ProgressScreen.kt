@@ -154,7 +154,7 @@ private fun ProgressSectionTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
-        color = LocalPhoenixColors.current.solarGold,
+        color = LocalPhoenixColors.current.flare,
     )
 }
 
@@ -238,7 +238,7 @@ private fun BucketsCard(state: ProgressUiState) {
                         Text(
                             text = bucket.label,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (index == 0) colors.crimsonPrimary else colors.textPrimary,
+                            color = if (index == 0) colors.ember else colors.textPrimary,
                         )
                         Text(
                             text = stringResource(R.string.progress_sessions_value, bucket.sessions),
@@ -283,7 +283,7 @@ private fun MuscleActivityCard(state: ProgressUiState) {
                         null
                     } else {
                         val strength = (score / maxScore).coerceIn(0.0, 1.0)
-                        colors.solarGold.copy(alpha = (0.35f + 0.6f * strength.toFloat()))
+                        colors.flare.copy(alpha = (0.35f + 0.6f * strength.toFloat()))
                     }
                 },
             )
@@ -351,7 +351,7 @@ private fun AchievementsCard(badges: List<BadgeState>) {
                 Text(
                     text = stringResource(R.string.progress_badge_item, badge.definition.title),
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.textGold,
+                    color = colors.textFlare,
                 )
             }
         }

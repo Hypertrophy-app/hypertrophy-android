@@ -215,7 +215,7 @@ fun SquadScreen(
                     onClick = onRefresh,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text(stringResource(R.string.squad_refresh), color = colors.textGold)
+                    Text(stringResource(R.string.squad_refresh), color = colors.textFlare)
                 }
             },
         )
@@ -286,7 +286,7 @@ fun SquadScreen(
         state.error?.let { message ->
             Text(
                 text = message,
-                color = colors.formErrorCrimson,
+                color = colors.heat,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -294,7 +294,7 @@ fun SquadScreen(
         state.notice?.let { message ->
             Text(
                 text = message,
-                color = colors.textGold,
+                color = colors.textFlare,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -396,7 +396,7 @@ fun SquadScreen(
                     Text(
                         text = stringResource(R.string.squad_feed_unread, state.unreadCount),
                         style = MaterialTheme.typography.labelMedium,
-                        color = colors.textGold,
+                        color = colors.textFlare,
                     )
                     TextButton(
                         onClick = onMarkFeedRead,
@@ -404,7 +404,7 @@ fun SquadScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.squad_feed_mark_read),
-                            color = colors.textGold,
+                            color = colors.textFlare,
                         )
                     }
                 }
@@ -501,7 +501,7 @@ private fun SquadRow(
                 Text(
                     text = stringResource(R.string.squad_connected),
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.textGold,
+                    color = colors.textFlare,
                 )
             }
         }
@@ -514,7 +514,7 @@ private fun SquadRow(
                     text = stringResource(
                         if (selected) R.string.squad_connected else R.string.squad_select,
                     ),
-                    color = colors.textGold,
+                    color = colors.textFlare,
                 )
             }
             TextButton(
@@ -523,7 +523,7 @@ private fun SquadRow(
             ) {
                 Text(
                     text = stringResource(R.string.squad_gamification),
-                    color = colors.crimsonPrimary,
+                    color = colors.ember,
                 )
             }
             if (squad.inviteCode.isNotBlank()) {
@@ -564,7 +564,7 @@ private fun NotificationCard(
             Text(
                 text = stringResource(R.string.squad_notifications_enabled),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.textGold,
+                color = colors.textFlare,
             )
         } else {
             GoldButton(
@@ -617,7 +617,7 @@ private fun PrivacyCard(
                 if (stealthMode) R.string.squad_stealth_on else R.string.squad_stealth_off,
             ),
             style = MaterialTheme.typography.labelMedium,
-            color = if (stealthMode) colors.textGold else colors.textSecondary,
+            color = if (stealthMode) colors.textFlare else colors.textSecondary,
         )
     }
 }
@@ -673,7 +673,7 @@ private fun HostLobbyCard(
                 )
             },
             style = MaterialTheme.typography.titleSmall,
-            color = if (session.isHost) colors.textGold else colors.textSecondary,
+            color = if (session.isHost) colors.textFlare else colors.textSecondary,
         )
         if (editable) {
             Text(
@@ -747,7 +747,7 @@ private fun HostLobbyCard(
                             ) {
                                 Text(
                                     text = stringResource(R.string.squad_host_move_up),
-                                    color = colors.textGold,
+                                    color = colors.textFlare,
                                 )
                             }
                             TextButton(
@@ -759,7 +759,7 @@ private fun HostLobbyCard(
                             ) {
                                 Text(
                                     text = stringResource(R.string.squad_host_move_down),
-                                    color = colors.textGold,
+                                    color = colors.textFlare,
                                 )
                             }
                         }
@@ -836,7 +836,7 @@ private fun HostLobbyCard(
                         timeFormat.format(Date(startedAt)),
                     ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.textGold,
+                    color = colors.textFlare,
                 )
                 GoldButton(
                     label = stringResource(R.string.squad_host_open),
@@ -916,9 +916,9 @@ private fun LiveStatusRow(
 ) {
     val colors = LocalPhoenixColors.current
     val pillColor = when (status) {
-        PresenceStatus.WORKING_OUT -> colors.crimsonPrimary
-        PresenceStatus.RESTING -> colors.emberOrange
-        PresenceStatus.IDLE -> colors.solarGold
+        PresenceStatus.WORKING_OUT -> colors.ember
+        PresenceStatus.RESTING -> colors.ember
+        PresenceStatus.IDLE -> colors.flare
         PresenceStatus.OFFLINE -> colors.textSecondary.copy(alpha = 0.4f)
     }
     Row(
@@ -984,7 +984,7 @@ private fun InvitationCard(
         Text(
             text = invitationStatusLabel(invitation),
             style = MaterialTheme.typography.labelMedium,
-            color = if (pending) colors.textGold else colors.textSecondary,
+            color = if (pending) colors.textFlare else colors.textSecondary,
         )
         when {
             incoming && pending -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1000,7 +1000,7 @@ private fun InvitationCard(
                 ) {
                     Text(
                         text = stringResource(R.string.squad_invitation_decline),
-                        color = colors.formErrorCrimson,
+                        color = colors.heat,
                     )
                 }
             }
@@ -1067,7 +1067,7 @@ private fun InviteMemberCard(
                 ) {
                     Text(
                         text = stringResource(R.string.squad_invite_button),
-                        color = colors.textGold,
+                        color = colors.textFlare,
                     )
                 }
             }
@@ -1098,7 +1098,7 @@ private fun ActivityCard(
                 Text(
                     text = stringResource(R.string.squad_feed_new),
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.textGold,
+                    color = colors.textFlare,
                     modifier = Modifier.semantics {
                         contentDescription = unreadDescription
                     },
@@ -1142,12 +1142,12 @@ private fun ChatBubble(message: SquadChatMessage, timeFormat: SimpleDateFormat) 
                 "${message.userId}  ${timeFormat.format(Date(message.createdAtMillis))}"
             },
             style = PhoenixMonoTextStyle.copy(fontSize = 9.sp, lineHeight = 11.sp),
-            color = if (message.isSystem) colors.textGold else colors.textSecondary,
+            color = if (message.isSystem) colors.textFlare else colors.textSecondary,
         )
         Text(
             text = message.body,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (message.isSystem) colors.textGold else colors.textPrimary,
+            color = if (message.isSystem) colors.textFlare else colors.textPrimary,
         )
     }
 }
@@ -1182,8 +1182,8 @@ private fun GoldButton(
         enabled = enabled,
         modifier = modifier.heightIn(min = 48.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = colors.solarGold,
-            contentColor = colors.onGold,
+            containerColor = colors.flare,
+            contentColor = colors.onFlare,
         ),
     ) {
         Text(label)

@@ -565,7 +565,7 @@ private fun RescheduleBanner(
                     LocalDate.ofEpochDay(suggestion.targetDayEpoch).toString(),
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.textGold,
+                color = colors.textFlare,
             )
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -573,7 +573,7 @@ private fun RescheduleBanner(
                     Text(stringResource(R.string.planner_accept), color = colors.textEmber)
                 }
                 TextButton(onClick = onReschedule, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.planner_reschedule), color = colors.textGold)
+                    Text(stringResource(R.string.planner_reschedule), color = colors.textFlare)
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.planner_dismiss), color = colors.textSecondary)
@@ -742,7 +742,7 @@ private fun MonthGrid(
                         colors = CardDefaults.cardColors(
                             containerColor = when {
                                 day.toEpochDay() == selectedDay -> colors.elevated
-                                entries.any { it.isCompleted } -> colors.solarGold.copy(alpha = 0.18f)
+                                entries.any { it.isCompleted } -> colors.flare.copy(alpha = 0.18f)
                                 else -> colors.surface
                             },
                         ),
@@ -769,7 +769,7 @@ private fun MonthGrid(
                                 Box(
                                     modifier = Modifier
                                         .size(6.dp)
-                                        .background(colors.emberOrange, RoundedCornerShape(50)),
+                                        .background(colors.ember, RoundedCornerShape(50)),
                                 )
                             }
                         }
@@ -996,7 +996,7 @@ private fun WeeklyStrip(
                     colors = CardDefaults.cardColors(
                         containerColor = when {
                             isSelected -> colors.elevated
-                            isDone -> colors.solarGold.copy(alpha = 0.18f)
+                            isDone -> colors.flare.copy(alpha = 0.18f)
                             isRest -> colors.elevated
                             else -> colors.surface
                         },
@@ -1017,7 +1017,7 @@ private fun WeeklyStrip(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (isToday) colors.textGold else colors.textSecondary,
+                            color = if (isToday) colors.textFlare else colors.textSecondary,
                         )
                         Text(
                             text = day.dayOfMonth.toString(),
@@ -1031,7 +1031,7 @@ private fun WeeklyStrip(
                                 else -> primary.title
                             },
                             style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 15.sp),
-                            color = if (isRest) colors.textGold else colors.textPrimary,
+                            color = if (isRest) colors.textFlare else colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1043,7 +1043,7 @@ private fun WeeklyStrip(
                                 else -> stringResource(R.string.planner_tap_to_replace)
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isDone) colors.textGold else colors.textSecondary,
+                            color = if (isDone) colors.textFlare else colors.textSecondary,
                             maxLines = 1,
                         )
                     }
@@ -1127,13 +1127,13 @@ private fun SelectedDayPanel(
                     }
                     if (!entry.isCompleted) {
                         TextButton(onClick = { onMove(entry.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.planner_move), color = colors.textGold)
+                            Text(stringResource(R.string.planner_move), color = colors.textFlare)
                         }
                         TextButton(onClick = { onCopy(entry.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(stringResource(R.string.planner_copy), color = colors.textEmber)
                         }
                         TextButton(onClick = { onRemove(entry.id) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.planner_remove), color = colors.formErrorCrimson)
+                            Text(stringResource(R.string.planner_remove), color = colors.heat)
                         }
                     }
                 }
@@ -1283,7 +1283,7 @@ private fun TemplatesSection(
                                 onClick = { onLoad(template.id) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text(stringResource(R.string.planner_load), color = colors.textGold)
+                                Text(stringResource(R.string.planner_load), color = colors.textFlare)
                             }
                             TextButton(
                                 onClick = { onStart(template.id) },
@@ -1301,7 +1301,7 @@ private fun TemplatesSection(
                                 onClick = { onDelete(template.id) },
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text(stringResource(R.string.planner_delete), color = colors.formErrorCrimson)
+                                Text(stringResource(R.string.planner_delete), color = colors.heat)
                             }
                         }
                     }
@@ -1537,7 +1537,7 @@ private fun BuilderCard(
                 Text(
                     stringResource(R.string.planner_tempo_value, tempoLabel, item.tempo.label),
                     style = PhoenixMonoTextStyle.copy(fontSize = 14.sp, lineHeight = 18.sp),
-                    color = colors.textGold,
+                    color = colors.textFlare,
                 )
             }
             TextButton(
@@ -1554,7 +1554,7 @@ private fun BuilderCard(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
             ) {
-                Text(stringResource(R.string.planner_remove), color = colors.formErrorCrimson)
+                Text(stringResource(R.string.planner_remove), color = colors.heat)
             }
         }
     }

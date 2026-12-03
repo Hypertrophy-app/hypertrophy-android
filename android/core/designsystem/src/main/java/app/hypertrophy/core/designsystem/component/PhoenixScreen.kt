@@ -113,7 +113,7 @@ fun PhoenixDetailHeader(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = backContentDescription,
-                tint = colors.textGold,
+                tint = colors.textFlare,
             )
         }
         Spacer(modifier = Modifier.width(4.dp))

@@ -69,7 +69,7 @@ fun PhoenixEmberRing(
 
         drawArc(
             brush = Brush.sweepGradient(
-                colors = listOf(colors.crimsonPrimary, colors.emberOrange, colors.solarGold, colors.crimsonPrimary),
+                colors = listOf(colors.ember, colors.heat, colors.flare, colors.ember),
                 center = center,
             ),
             startAngle = rotation,

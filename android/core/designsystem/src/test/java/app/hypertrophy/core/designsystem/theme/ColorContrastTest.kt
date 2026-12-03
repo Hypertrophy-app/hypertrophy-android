@@ -10,7 +10,7 @@ class ColorContrastTest {
         val colors = LightPhoenixColors
         listOf(colors.canvas, colors.surface, colors.elevated).forEach { background ->
             assertTrue(contrast(colors.textEmber, background) >= 4.5f)
-            assertTrue(contrast(colors.textGold, background) >= 4.5f)
+            assertTrue(contrast(colors.textFlare, background) >= 4.5f)
         }
     }
 
@@ -19,7 +19,7 @@ class ColorContrastTest {
         val colors = DarkPhoenixColors
         listOf(colors.canvas, colors.surface, colors.elevated).forEach { background ->
             assertTrue(contrast(colors.textEmber, background) >= 4.5f)
-            assertTrue(contrast(colors.textGold, background) >= 4.5f)
+            assertTrue(contrast(colors.textFlare, background) >= 4.5f)
         }
     }
 

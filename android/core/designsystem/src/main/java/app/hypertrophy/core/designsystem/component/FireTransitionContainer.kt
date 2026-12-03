@@ -98,9 +98,9 @@ private fun PhoenixFireVeil() {
             drawRect(
                 brush = androidx.compose.ui.graphics.Brush.verticalGradient(
                     colors = listOf(
-                        colors.emberOrange.copy(alpha = alpha),
-                        colors.solarGold.copy(alpha = alpha * 0.35f),
-                        colors.emberOrange.copy(alpha = 0f),
+                        colors.ember.copy(alpha = alpha),
+                        colors.flare.copy(alpha = alpha * 0.35f),
+                        colors.ember.copy(alpha = 0f),
                     ),
                     startY = 0f,
                     endY = size.height * 0.55f,

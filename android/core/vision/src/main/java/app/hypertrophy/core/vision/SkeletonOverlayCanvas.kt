@@ -50,8 +50,8 @@ fun SkeletonOverlayCanvas(
     Canvas(modifier = modifier) {
         if (landmarks.size < PoseLandmarks.COUNT) return@Canvas
 
-        val gold = colors.solarGold
-        val crimson = colors.formErrorCrimson
+        val gold = colors.flare
+        val crimson = colors.heat
         val shadow = colors.overlayShadow
         val bones = if (formOptimal) gold else gold.copy(alpha = 0.75f)
 

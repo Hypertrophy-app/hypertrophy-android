@@ -77,10 +77,10 @@ fun ThermalProgressRing(
         drawArc(
             brush = Brush.sweepGradient(
                 colors = listOf(
-                    colors.crimsonPrimary,
-                    colors.emberOrange,
-                    colors.solarGold,
-                    colors.crimsonPrimary,
+                    colors.ember,
+                    colors.heat,
+                    colors.flare,
+                    colors.ember,
                 ),
                 center = center,
             ),
@@ -101,7 +101,7 @@ fun ThermalProgressRing(
                 val sparkRadius = radius + strokePx * 0.6f + rng.nextFloat() * 14f
                 val x = center.x + (cos(rad) * sparkRadius).toFloat()
                 val y = center.y + (sin(rad) * sparkRadius).toFloat()
-                val sparkColor = listOf(colors.crimsonPrimary, colors.emberOrange, colors.solarGold)[i % 3]
+                val sparkColor = listOf(colors.ember, colors.heat, colors.flare)[i % 3]
                 drawCircle(
                     color = sparkColor.copy(alpha = 0.85f),
                     radius = 2.5f + rng.nextFloat() * 2f,

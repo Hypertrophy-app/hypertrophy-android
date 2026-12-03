@@ -88,7 +88,7 @@ fun GamificationScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.gamification_refresh),
-                        color = colors.textGold,
+                        color = colors.textFlare,
                     )
                 }
             },
@@ -109,7 +109,7 @@ fun GamificationScreen(
             Text(
                 text = stringResource(R.string.gamification_error, message),
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.formErrorCrimson,
+                color = colors.heat,
             )
         }
 
@@ -141,7 +141,7 @@ fun GamificationScreen(
                         )
                         LinearProgressIndicator(
                             progress = { challenge.progressFraction },
-                            color = colors.crimsonPrimary,
+                            color = colors.ember,
                             trackColor = colors.elevated,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -185,7 +185,7 @@ fun GamificationScreen(
                         )
                         LinearProgressIndicator(
                             progress = { goal.progressFraction },
-                            color = colors.textGold,
+                            color = colors.textFlare,
                             trackColor = colors.elevated,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -227,7 +227,7 @@ fun GamificationScreen(
                             Text(
                                 text = stringResource(R.string.gamification_battle_winner, winnerName),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.textGold,
+                                color = colors.textFlare,
                             )
                         }
                     }
@@ -385,8 +385,8 @@ private fun GamificationCreationCard(
             },
             enabled = !isCreating,
             colors = ButtonDefaults.buttonColors(
-                containerColor = colors.solarGold,
-                contentColor = colors.onGold,
+                containerColor = colors.flare,
+                contentColor = colors.onFlare,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -417,7 +417,7 @@ private fun CreationKindButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) colors.textGold else colors.textSecondary,
+            color = if (selected) colors.textFlare else colors.textSecondary,
         )
     }
 }

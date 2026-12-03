@@ -102,7 +102,7 @@ fun HomeScreen(
                 Text(
                     text = stringResource(R.string.home_streak_goal, STREAK_GOAL_DAYS),
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.textGold,
+                    color = colors.textFlare,
                 )
             }
         }
@@ -118,8 +118,8 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .height(56.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = colors.crimsonPrimary,
-                contentColor = colors.onCrimson,
+                containerColor = colors.ember,
+                contentColor = colors.onEmber,
             ),
         ) {
             Text(
