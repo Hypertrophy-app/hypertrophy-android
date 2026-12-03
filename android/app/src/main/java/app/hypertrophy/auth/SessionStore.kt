@@ -33,9 +33,11 @@ data class AuthSession(
  * Projects the Clerk client state into Compose state and keeps the network
  * layer's token hook pointed at the live session.
  *
- * Clerk owns credential storage and session refresh. This object only mirrors
- * "is there an active session?" for the UI and exposes a token refresher so
- * Ktor requests carry a current bearer token.
+ * Clerk owns credentials, identity, and session refresh. It is the only sign-in
+ * path and the only user id in the app: this object publishes the active
+ * account id to `AuthSessionStore` for every Room query and outbox write, then
+ * mirrors "is there an active session?" for the UI, and exposes a token
+ * refresher so Ktor requests carry a current bearer token.
  */
 object SessionStore {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -69,8 +71,10 @@ object SessionStore {
             }
         }
             .onEach { active ->
-                // Local rows keep the device identity; only the token follows
-                // the Clerk session. Mixing the two would orphan offline data.
+                // The account id is written before the session state that
+                // reveals the signed-in shell, so no screen can observe a
+                // session without a usable user id. Sign-out clears both.
+                AuthSessionStore.userId = active?.userId
                 storedSession = active
                 // A cached token from the previous session must never leak into
                 // the next one; the refresher mints a fresh one per request.

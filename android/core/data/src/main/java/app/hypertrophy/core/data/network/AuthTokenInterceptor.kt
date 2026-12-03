@@ -24,17 +24,17 @@ object AuthSessionStore {
     var token: String? = null
 
     /**
-     * Stable device-local user id. The app layer writes the persisted id during
-     * startup and never replaces it with a Clerk id, so offline planner data
-     * survives sign-in, sign-out, and process death.
+     * Signed-in Clerk account id. The app layer writes it when Clerk reports an
+     * active session and clears it on sign-out. It is the only identity in the
+     * app: every Room query and outbox write is scoped to it.
      */
     @Volatile
     var userId: String? = null
 
-    /** The stable local id required by every Room query and outbox write. */
+    /** The account id required by every Room query and outbox write. */
     val requireUserId: String
         get() = userId?.takeIf { it.isNotBlank() }
-            ?: error("No local user identity is initialized")
+            ?: error("No signed-in account is available")
 
     /**
      * Live source for the session JWT, wired by the app layer to Clerk. Keeping

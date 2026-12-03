@@ -3,9 +3,7 @@ package app.hypertrophy
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
-import app.hypertrophy.auth.LocalIdentityStore
 import app.hypertrophy.auth.SessionStore
-import app.hypertrophy.core.data.network.AuthSessionStore
 import app.hypertrophy.core.data.reminder.ReminderScheduler
 import app.hypertrophy.core.data.sync.SyncScheduler
 import com.clerk.api.Clerk
@@ -30,9 +28,9 @@ class HypertrophyApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        // Local identity is available before any Hilt view model or worker can
-        // read it, and it never changes when an account signs in or out.
-        AuthSessionStore.userId = LocalIdentityStore.getOrCreate(this)
+        // Clerk is the only identity source. SessionStore publishes the active
+        // account id before the signed-in shell can be composed, and clears it
+        // on sign-out, so no Hilt view model or worker reads a stale account.
         val publishableKey = BuildConfig.CLERK_PUBLISHABLE_KEY
         if (publishableKey.isNotBlank()) {
             Clerk.initialize(this, publishableKey = publishableKey)

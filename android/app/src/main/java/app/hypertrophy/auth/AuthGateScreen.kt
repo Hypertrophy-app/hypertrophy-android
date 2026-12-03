@@ -196,7 +196,7 @@ fun AuthGateScreen(
             Text(
                 text = message,
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.formErrorCrimson,
+                color = colors.heat,
             )
         }
         state.notice?.let { message ->
@@ -210,7 +210,7 @@ fun AuthGateScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
         Text(
-            text = "Authentication is handled by Clerk. Your workout data stays on this device and syncs across your signed-in devices.",
+            text = "Clerk is the only sign-in for HYPERTROPHY. Your training data is stored on this device and follows your signed-in account.",
             style = MaterialTheme.typography.labelSmall,
             color = colors.textSecondary,
         )

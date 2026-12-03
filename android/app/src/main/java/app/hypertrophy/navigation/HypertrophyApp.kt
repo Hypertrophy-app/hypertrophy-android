@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -11,7 +13,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.compose.ui.res.stringResource
 import app.hypertrophy.R
 import app.hypertrophy.auth.AuthGateRoute
 import app.hypertrophy.auth.SessionStore
@@ -38,21 +39,25 @@ internal fun tabForRoute(route: String?): String = when {
 
 @Composable
 fun HypertrophyApp(inviteLink: InviteLinkEvent = InviteLinkEvent(null)) {
-    // An account is optional. All planner surfaces read stable Room state, so
-    // the app opens directly on Today whether or not Clerk is signed in.
+    // Clerk is the only sign-in and the only identity. Every surface below
+    // scopes its Room reads to the signed-in account id, so a signed-out
+    // install can only reach the auth gate.
     val session = SessionStore.session
-    val accountLabel = session?.email ?: stringResource(R.string.account_local_athlete)
+    val accountLabel = session?.email.orEmpty()
 
     val navController: NavHostController = rememberNavController()
+    val startDestination = remember { if (session == null) "auth" else "today" }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val currentTab = tabForRoute(currentRoute)
     val showChrome = currentRoute?.startsWith("coach") != true && currentRoute != "auth"
 
-    // hypertrophy://join/<CODE> deep links land here from MainActivity.
+    // hypertrophy://join/<CODE> deep links land here from MainActivity. Links
+    // that arrive while signed out are carried through the gate by the effect
+    // below instead of being pushed underneath the auth screen.
     LaunchedEffect(inviteLink.id) {
         val code = inviteLink.code
-        if (!code.isNullOrBlank()) {
+        if (session != null && !code.isNullOrBlank()) {
             navController.navigate("join/${code.uppercase()}") {
                 launchSingleTop = true
             }
@@ -74,11 +79,24 @@ fun HypertrophyApp(inviteLink: InviteLinkEvent = InviteLinkEvent(null)) {
     }
 
     // Clerk reports an active session asynchronously after the code is
-    // verified. Leave the gate as soon as that happens, returning to the tab
-    // that requested sign-in.
+    // verified. Leave the gate as soon as that happens, and fall back to the
+    // gate whenever the session ends so no training surface stays reachable.
     LaunchedEffect(session, currentRoute) {
-        if (session != null && currentRoute == "auth") {
-            navController.popBackStack()
+        when {
+            session == null && currentRoute != "auth" -> navController.navigate("auth") {
+                popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
+                launchSingleTop = true
+            }
+
+            session != null && currentRoute == "auth" -> {
+                val code = inviteLink.code
+                navController.navigate(
+                    if (code.isNullOrBlank()) "today" else "join/${code.uppercase()}",
+                ) {
+                    popUpTo(navController.graph.findStartDestination().id) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
         }
     }
 
@@ -108,7 +126,7 @@ fun HypertrophyApp(inviteLink: InviteLinkEvent = InviteLinkEvent(null)) {
             onStartScheduled = openCoach,
             onHostJoinSquad = { navController.navigate("squad") { launchSingleTop = true } },
         ) {
-        NavHost(navController = navController, startDestination = "today") {
+        NavHost(navController = navController, startDestination = startDestination) {
             composable("today") {
                 TodayRoute(
                     onOpenQuickWorkout = {

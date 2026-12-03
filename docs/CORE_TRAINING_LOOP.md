@@ -110,10 +110,15 @@ in one batched payload. The coach only needs to pass the correct id per set.
 
 ### 4.4 Identity
 
-`AuthSessionStore.requireUserId` remains the single identity source. Every
-schedule read and write is scoped by `user_id`. Marking a scheduled workout
-complete also filters by `user_id` so one account cannot complete another
-account's row.
+`AuthSessionStore.requireUserId` remains the single identity source, and it holds
+the signed-in Clerk account id. Every schedule read and write is scoped by
+`user_id`. Marking a scheduled workout complete also filters by `user_id` so one
+account cannot complete another account's row.
+
+There is no device-local identity and no second sign-in path. `SessionStore`
+publishes the Clerk account id when a session becomes active and clears it on
+sign-out, and the app shell starts on the auth gate whenever no session exists,
+so no planner or coach surface is reachable signed out.
 
 ## 5. Builder flow
 
