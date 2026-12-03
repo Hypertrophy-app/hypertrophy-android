@@ -1,22 +1,27 @@
 # Phase 6 status: Quality of Life
 
-Phase 6 is in progress. This document tracks the first slice, a real local 3D exercise form viewer,
-and the remaining Quality of Life items. Phase 5 is closed and documented in
-`docs/PHASE_5_STATUS.md`.
+> REMOVED 2026-12-03: the 3D exercise form viewer documented on this page was deleted from the app.
+> `ExerciseFormViewer.kt`, the SceneView `4.76.0` dependency, and every bundled `.glb` asset are
+> gone, and `tools/generate_exercise_models.py` is retired. This page is kept only as a historical
+> record of that slice.
+
+Phase 6 is complete apart from the removed 3D viewer. This document tracked the first slice, a real
+local 3D exercise form viewer, and the remaining Quality of Life items. Phase 5 is closed and
+documented in `docs/PHASE_5_STATUS.md`.
 
 ## Current status
 
-All Phase 6 implementation slices are code-complete: the local 3D form viewer, smart reminders,
-Health Connect reads, two-way sync, fuller calendar, and host preset editor. Android unit tests and
-`assembleDebug` pass on the latest audited source state. Final phase sign-off remains pending manual
-3D visual confirmation on device. Backend verification is blocked in environments without Node/npm.
+All remaining Phase 6 slices are code-complete: smart reminders, Health Connect reads, two-way sync,
+fuller calendar, and host preset editor. Android unit tests and `assembleDebug` pass on the latest
+audited source state. Exercise detail is the Compose sheet in `:feature:workout`, so no 3D visual
+sign-off is outstanding. Backend verification is blocked in environments without Node/npm.
 
 Debug APK artifact (local build output, not committed):
 
 - Path: `android/app/build/outputs/apk/debug/app-debug.apk`
 - Refresh the SHA-256 after rebuilding; do not treat historical hashes as release identity.
 
-## Scope of the 3D slice
+## Scope of the 3D slice (removed)
 
 - Replace the 2D Compose placeholder in `ExerciseFormViewer.kt` with SceneView `4.76.0`.
 - Move the Android baseline to `compileSdk 37`, `targetSdk 37`, AGP `9.4.0`, Gradle `9.6.0`, and JVM

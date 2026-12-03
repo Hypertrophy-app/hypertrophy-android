@@ -1,9 +1,13 @@
 # Phase 6: per-exercise 3D model fine tuning
 
-This slice extends the Phase 6 local 3D form viewer from six shared kinematic-profile models to a
-dedicated, exercise-appropriate model for every row in `ExerciseCatalog`. All assets are generated
+> REMOVED 2026-12-03: this slice was deleted from the app along with the rest of the 3D viewer.
+> `tools/generate_exercise_models.py` and every generated `.glb` asset are obsolete, and no screen,
+> string, or dependency references them. This page is retained as a historical record only.
+
+This slice extended the Phase 6 local 3D form viewer from six shared kinematic-profile models to a
+dedicated, exercise-appropriate model for every row in `ExerciseCatalog`. All assets were generated
 locally with the Python standard library and rendered on device by SceneView. No downloaded, paid,
-or network-hosted model is used.
+or network-hosted model was used.
 
 ## Source of truth and asset inventory
 

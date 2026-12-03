@@ -1,4 +1,10 @@
-"""Generate deterministic, dependency-free exercise form GLB assets.
+"""OBSOLETE: the 3D exercise form viewer was removed on 2026-12-03.
+
+Nothing in the app consumes these assets any more. `ExerciseFormViewer`, the SceneView dependency,
+and `android/feature/workout/src/main/assets/models/` are gone. The script is kept only as a record
+of how the deleted assets were generated; do not wire it back into the build.
+
+Generate deterministic, dependency-free exercise form GLB assets.
 
 Every catalog exercise gets its own articulated mannequin: the joint trajectory, root framing,
 equipment props and highlighted muscle roles are authored from the catalog profile, primary

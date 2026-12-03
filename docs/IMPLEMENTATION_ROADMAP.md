@@ -1,6 +1,6 @@
 # HYPERTROPHY implementation reference
 
-Last updated: 2026-11-30
+Last updated: 2026-12-03
 
 This document is the source of truth for the sequential "make every spec item 100 percent"
 effort. It preserves the baseline audit, the order of work, the acceptance criteria for each
@@ -10,7 +10,7 @@ phase, and the progress log. Update this file at the end of every work session.
 
 UI and UX: dual light and dark modes; Phoenix palette (crimson, yellow, orange by layer);
 smooth movement, fluid animations, fire-style transitions; bold clear typography; top-tier
-perceived affordance for non-technical users; Space Grotesk.
+perceived affordance for non-technical users; Hanken Grotesk.
 
 1. AI Fitness Coach: 33-landmark live pose detection; live form correction; automatic rep
    counting; exercise recognition; range of motion; tempo; set detection; rest detection;
@@ -80,10 +80,16 @@ and the debug APK has been installed and launched on device; final sign-off rema
 3D visual confirmation. Backend verification commands are blocked in environments without Node/npm.
 Phase 7, Future Expansion, is not started.
 
+Removed feature, 2026-12-03: the 3D exercise form viewer is no longer part of the app.
+`ExerciseFormViewer`, the SceneView dependency, the bundled GLB assets, and the asset resolver were
+deleted. The Quality of Life row drops to 9 items, all complete, so the core total becomes 61
+complete, 0 partial, 0 missing; the removed item is retired rather than missing. Exercise detail is
+the Compose sheet in `:feature:workout`.
+
 ### UI and UX
 
 - C: dual themes with exact Phoenix tokens (`core/designsystem/.../theme/Color.kt`, `Theme.kt`,
-  `ThemePreferences.kt`); bundled Space Grotesk, Plus Jakarta Sans, JetBrains Mono with `tnum`
+  `ThemePreferences.kt`); bundled Hanken Grotesk with `tnum`
   (`theme/Type.kt`, `res/font/`); persisted appearance preference.
 - P: motion primitives exist (`FireTransitionContainer`, `PhoenixEmberRing`,
   `ThermalProgressRing`, haptics, one shared transition key) but choreography is limited.
@@ -150,8 +156,9 @@ Phase 7, Future Expansion, is not started.
 ### Quality of life
 
 - C: music controls from workout screen; reorderable dashboard; quick workout; privacy-first AI.
-- C: real local SceneView form viewer with bundled and cached GLB assets, orbit, zoom, animated
-  playback, speed, target-muscle highlight, and reset.
+- REMOVED 2026-12-03: the SceneView form viewer, its cached and bundled GLB assets, and its asset
+  resolver were deleted from `:feature:workout`. No screen, string, or dependency references 3D any
+  more.
 - C: local smart reminders driven by Room settings and a deterministic planner with local alarms.
 - C: Health Connect daily reads into Room plus compact daily-total outbox rows; Health Connect is
   never authoritative.
@@ -180,14 +187,14 @@ section 6 exit with code 0. Do not start the next phase early.
 4. Phase 3, Progress Tracking and Analytics, complete.
 5. Phase 4, Challenges and Gamification, complete.
 6. Phase 5, Social Fitness and Friend Groups, complete.
-7. Phase 6, Quality of Life, including 3D form viewer, reminders, Health Connect reads, and sync.
-   Implementation complete; final sign-off pending manual 3D visual confirmation and backend
-   verification in a Node-enabled environment.
+7. Phase 6, Quality of Life, including reminders, Health Connect reads, and sync. Implementation
+   complete. The 3D form viewer was removed on 2026-12-03, so no 3D visual sign-off is outstanding;
+   backend verification is blocked in environments without Node/npm.
 8. Phase 7, Future Expansion. Not started; define acceptance criteria before implementation.
 
 Social is deliberately later than gamification because gamification supplies challenges, milestones,
-and rankings that the social layer consumes. The 3D viewer is in Phase 6 because it needs the
-`compileSdk 37` platform migration and GLB assets.
+and rankings that the social layer consumes. The `compileSdk 37` baseline that the 3D viewer
+originally motivated now only serves the rest of the platform; no 3D feature remains.
 
 ## 4. Phase 0 acceptance criteria
 
@@ -199,8 +206,8 @@ All six UI and UX requirements must be demonstrably complete:
    and element through tokens, not ad hoc colours.
 3. Motion: fluid transitions across navigation, shared-element card-to-workout morphs, animated
    ember rings for timers, and fire-style container transitions.
-4. Typography: Space Grotesk for headers, workout titles, streak counters, and brand; Plus Jakarta
-   Sans for body and buttons; JetBrains Mono with `tnum` for counters, timers, weights, and tempo.
+4. Typography: Hanken Grotesk throughout, ExtraBold display through tracked SemiBold labels, with
+   `tnum` for counters, timers, weights, and tempo.
 5. Affordance: clear navigation, real data in the home streak card, 48dp minimum touch targets,
    content descriptions and click labels on meaningful controls, visible empty and error states,
    no placeholder literals in shipped UI.
@@ -251,8 +258,9 @@ All Planner requirements must be genuinely usable offline and driven by Room sta
 6. Rest timer and substitution: rest timers remain usable across screen navigation; substitutions
    offer ranked local alternatives by movement pattern and muscle group with an explicit user
    choice instead of a single automatic candidate.
-7. Offline mode: planner creation, scheduling, editing, and logging require no Clerk session and no
-   network; queued changes sync later through the existing outbox.
+7. Offline mode: planner creation, scheduling, editing, and logging need no network round trip;
+   queued changes sync later through the existing outbox. Planner rows belong to the signed-in
+   Clerk account, so an active session is required to open the app.
 8. UI compliance: every planner screen honours `LocalPhoenixColors`, uses string resources and
    semantics, exposes 48dp touch targets, and observes Room flows rather than network calls.
 
@@ -325,9 +333,9 @@ All Social Fitness and Friend Groups requirements must be offline first and loca
 All Quality of Life requirements must remain offline-first, local-only for AI, and free of paid
 services:
 
-1. 3D form viewer: `ExerciseFormViewer.kt` hosts a real SceneView `4.76.0` model scene with local GLB
-   assets, cached-file precedence, orbit and zoom, animated form playback, speed and highlight
-   controls, and reset. Every bundled profile has plain and target-highlighted variants.
+1. 3D form viewer: REMOVED on 2026-12-03. `ExerciseFormViewer.kt`, the SceneView `4.76.0`
+   dependency, and every bundled GLB asset were deleted. The criterion is retired, not unmet;
+   exercise detail is the Compose sheet in `:feature:workout`.
 2. Smart reminders: locally scheduled, deterministic notifications use Room state, runtime
    permission, and free local alarms; no paid push dependency is introduced.
 3. Health Connect reads: the app reads steps, distance, calories, and workouts with explicit user
@@ -353,6 +361,8 @@ services:
 - UI observes Room `Flow<T>` only; network writes to Room plus `sync_outbox`.
 - Camera frames stay on device and are closed immediately.
 - Dual-theme support through `LocalPhoenixColors` on every screen and Canvas.
+- Clerk is the only auth and the only identity; every Room row and `sync_outbox` row is scoped to the
+  signed-in Clerk user id.
 - Bundled fonts stay in `core/designsystem/src/main/res/font/` under their SIL OFL licences.
 
 ## 6. Verification protocol
@@ -453,3 +463,10 @@ gitignored. CI installs the same SDK packages and uses JDK 21, matching `compile
 - 2026-11-30: backend verification is blocked in this session. `node`, `npm`, and `npx` are not
   installed or on `PATH`, so `npx tsc --noEmit` and `npx wrangler deploy --dry-run` were not run.
   Phase 6 final sign-off remains pending; see `docs/PHASE_6_STATUS.md`.
+- 2026-12-03: 3D exercise form viewer removed. `ExerciseFormViewer.kt`, the SceneView dependency, the
+  bundled `assets/models/` GLBs, and the exercise asset resolver were deleted and
+  `tools/generate_exercise_models.py` was retired. Phase 6 records are kept as history and marked
+  removed.
+- 2026-12-03: auth unified on Clerk. `LocalIdentityStore` and the device-local user id were deleted;
+  `SessionStore` now publishes the signed-in Clerk account id to `AuthSessionStore` and clears it on
+  sign-out, and the shell starts on the auth gate whenever no session is active.
