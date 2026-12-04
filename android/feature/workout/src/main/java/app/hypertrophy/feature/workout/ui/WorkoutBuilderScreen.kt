@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -1268,16 +1269,23 @@ private fun TemplatesSection(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val setCount = plan.sumOf { it.sets }
                         Text(
-                            text = stringResource(
-                                R.string.planner_exercise_sets,
+                            text = pluralStringResource(
+                                R.plurals.planner_exercise_count,
                                 plan.size,
-                                plan.sumOf { it.sets },
+                                plan.size,
+                            ) + " | " + pluralStringResource(
+                                R.plurals.planner_set_count,
+                                setCount,
+                                setCount,
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textSecondary,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
+                        // Four actions do not fit on one 250dp card row; split
+                        // them so DELETE is not clipped off the card edge.
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(
                                 onClick = { onLoad(template.id) },
@@ -1291,6 +1299,8 @@ private fun TemplatesSection(
                             ) {
                                 Text(stringResource(R.string.planner_start), color = colors.textEmber)
                             }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(
                                 onClick = { onDuplicate(template.id) },
                                 modifier = Modifier.heightIn(min = 48.dp),

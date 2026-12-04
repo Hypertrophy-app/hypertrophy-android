@@ -120,7 +120,7 @@ class PoseLandmarkerHelperTest {
         val engine = FakeEngine()
         val helper = PoseLandmarkerHelper(
             engineFactory = FakeEngineFactory(gpu = { engine }),
-            listener = RecordingListener(),
+            initialListener = RecordingListener(),
         )
 
         assertTrue(helper.setup())
@@ -135,7 +135,7 @@ class PoseLandmarkerHelperTest {
         val engine = FakeEngine()
         val helper = PoseLandmarkerHelper(
             engineFactory = FakeEngineFactory(gpu = { engine }),
-            listener = RecordingListener(),
+            initialListener = RecordingListener(),
         )
         helper.setup()
 

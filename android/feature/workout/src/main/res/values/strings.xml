@@ -56,7 +56,14 @@
     <string name="planner_start">START</string>
     <string name="planner_duplicate">DUPLICATE</string>
     <string name="planner_delete">DELETE</string>
-    <string name="planner_exercise_sets">%1$d exercises | %2$d sets</string>
+    <plurals name="planner_exercise_count">
+        <item quantity="one">%1$d exercise</item>
+        <item quantity="other">%1$d exercises</item>
+    </plurals>
+    <plurals name="planner_set_count">
+        <item quantity="one">%1$d set</item>
+        <item quantity="other">%1$d sets</item>
+    </plurals>
     <string name="planner_editing_template">EDITING TEMPLATE</string>
     <string name="planner_draft_session">DRAFT SESSION</string>
     <string name="planner_new">NEW</string>

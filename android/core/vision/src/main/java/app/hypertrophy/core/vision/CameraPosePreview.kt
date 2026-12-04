@@ -28,6 +28,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,27 +82,31 @@ fun CameraPosePreview(
         }
     }
 
-    val helper = remember(context, lensFacing) {
-        PoseLandmarkerHelper(
-            context = context,
-            listener = object : PoseLandmarkerHelper.Listener {
-                override fun onPoseFrame(frame: PoseFrame) {
-                    // Analysis runs off the main thread; compose state must be
-                    // written on the main thread via the handler.
-                    mainHandler.post { landmarks = frame.landmarks }
-                    latestFrame(frame)
-                }
+    // The landmarker is owned by the process, not by this screen. Recreating
+    // the GPU delegate every time the coach opens crashes the native GL thread
+    // on some drivers, so only the camera surface and listener are per-screen.
+    val helper = remember(context) { PoseLandmarkerHost.get(context) }
 
-                override fun onPoseError(message: String) {
-                    latestError(message)
-                }
+    val listener = remember(helper, lensFacing) {
+        object : PoseLandmarkerHelper.Listener {
+            override fun onPoseFrame(frame: PoseFrame) {
+                // Analysis runs off the main thread; compose state must be
+                // written on the main thread via the handler.
+                mainHandler.post { landmarks = frame.landmarks }
+                latestFrame(frame)
+            }
 
-                override fun onDelegateChanged(delegate: PoseLandmarkerHelper.PoseDelegate) = Unit
-            },
-        )
+            override fun onPoseError(message: String) {
+                latestError(message)
+            }
+
+            override fun onDelegateChanged(delegate: PoseLandmarkerHelper.PoseDelegate) = Unit
+        }
     }
 
-    DisposableEffect(lifecycleOwner, lensFacing, helper) {
+    SideEffect { helper.updateListener(listener) }
+
+    DisposableEffect(lifecycleOwner, lensFacing, helper, listener) {
         val executor = Executors.newSingleThreadExecutor()
         val providerFuture = ProcessCameraProvider.getInstance(context)
         val mainExecutor = ContextCompat.getMainExecutor(context)
@@ -159,7 +164,7 @@ fun CameraPosePreview(
             }
             executor.shutdownNow()
             analyzer.close()
-            helper.close()
+            helper.clearListener(listener)
         }
     }
 

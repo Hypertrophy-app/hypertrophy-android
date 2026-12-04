@@ -21,6 +21,7 @@ import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
@@ -188,7 +189,7 @@ internal class BitmapFrameRotator(
  */
 class PoseLandmarkerHelper internal constructor(
     private val engineFactory: PoseEngineFactory,
-    private val listener: Listener,
+    initialListener: Listener,
 ) {
     constructor(
         context: Context,
@@ -204,8 +205,15 @@ class PoseLandmarkerHelper internal constructor(
             minPosePresenceConfidence = minPosePresenceConfidence,
             minTrackingConfidence = minTrackingConfidence,
         ),
-        listener = listener,
+        initialListener = listener,
     )
+
+    /**
+     * Callback target. A single engine can outlive a screen, so the target is
+     * swapped whenever a new camera surface attaches.
+     */
+    @Volatile
+    private var listener: Listener = initialListener
 
     enum class PoseDelegate {
         GPU,
@@ -221,15 +229,28 @@ class PoseLandmarkerHelper internal constructor(
     var activeDelegate: PoseDelegate = PoseDelegate.CPU
         private set
 
+    @Volatile
     private var engine: PoseEngine? = null
     private val closed = AtomicBoolean(false)
 
     val isReady: Boolean get() = engine != null
 
+    /** Points callbacks at the screen that currently owns the camera. */
+    fun updateListener(listener: Listener) {
+        this.listener = listener
+        engine?.setListener(listener)
+    }
+
+    /** Clears callbacks only if the leaving screen still owns them. */
+    fun clearListener(listener: Listener) {
+        if (this.listener === listener) updateListener(NoopListener)
+    }
+
     /**
      * Builds the engine, preferring the GPU delegate. Safe to call more than
      * once; the first successful setup wins.
      */
+    @Synchronized
     fun setup(): Boolean {
         if (engine != null) return true
 
@@ -238,6 +259,7 @@ class PoseLandmarkerHelper internal constructor(
         val gpu = attemptEngine(PoseDelegate.GPU, failures)
         if (gpu != null) {
             engine = gpu
+            gpu.setListener(listener)
             activeDelegate = PoseDelegate.GPU
             listener.onDelegateChanged(PoseDelegate.GPU)
             return true
@@ -246,6 +268,7 @@ class PoseLandmarkerHelper internal constructor(
         val cpu = attemptEngine(PoseDelegate.CPU, failures)
         if (cpu != null) {
             engine = cpu
+            cpu.setListener(listener)
             activeDelegate = PoseDelegate.CPU
             listener.onDelegateChanged(PoseDelegate.CPU)
             return true
@@ -277,6 +300,7 @@ class PoseLandmarkerHelper internal constructor(
             .onFailure { listener.onPoseError(it.message ?: "Pose detection failed") }
     }
 
+    @Synchronized
     fun close() {
         closed.set(true)
         runCatching { engine?.close() }
@@ -298,6 +322,12 @@ class PoseLandmarkerHelper internal constructor(
 
     companion object {
         const val MODEL_ASSET = "pose_landmarker_full.task"
+
+        internal val NoopListener = object : Listener {
+            override fun onPoseFrame(frame: PoseFrame) = Unit
+            override fun onPoseError(message: String) = Unit
+            override fun onDelegateChanged(delegate: PoseDelegate) = Unit
+        }
     }
 }
 
@@ -307,6 +337,7 @@ internal class PoseImage(val bitmap: Bitmap?)
 internal interface PoseEngine {
     fun detectAsync(image: PoseImage, timestampMs: Long)
     fun close()
+    fun setListener(listener: PoseLandmarkerHelper.Listener) = Unit
 }
 
 internal interface PoseEngineFactory {
@@ -335,6 +366,7 @@ internal class MediaPipePoseEngineFactory(
             }
 
         val lastTimestamp = AtomicLong(0L)
+        val activeListener = AtomicReference(listener)
         val baseOptions = BaseOptions.builder()
             .setModelAssetPath(PoseLandmarkerHelper.MODEL_ASSET)
             .setDelegate(
@@ -353,16 +385,17 @@ internal class MediaPipePoseEngineFactory(
             .setMinPosePresenceConfidence(minPosePresenceConfidence)
             .setMinTrackingConfidence(minTrackingConfidence)
             .setResultListener { result, _ ->
-                deliver(result, lastTimestamp.get(), listener)
+                deliver(result, lastTimestamp.get(), activeListener.get())
             }
             .setErrorListener { error ->
-                listener.onPoseError(error.message ?: "Pose landmarker error")
+                activeListener.get().onPoseError(error.message ?: "Pose landmarker error")
             }
             .build()
 
         MediaPipePoseEngine(
             landmarker = PoseLandmarker.createFromOptions(context, options),
             lastTimestamp = lastTimestamp,
+            listener = activeListener,
         )
     }.onFailure { error ->
         Log.w(TAG, "PoseLandmarker ${delegate.name} delegate unavailable", error)
@@ -372,12 +405,17 @@ internal class MediaPipePoseEngineFactory(
 private class MediaPipePoseEngine(
     private val landmarker: PoseLandmarker,
     private val lastTimestamp: AtomicLong,
+    private val listener: AtomicReference<PoseLandmarkerHelper.Listener>,
 ) : PoseEngine {
     override fun detectAsync(image: PoseImage, timestampMs: Long) {
         val bitmap = image.bitmap ?: return
         lastTimestamp.set(timestampMs)
         val mediaPipeImage = BitmapImageBuilder(bitmap).build()
         landmarker.detectAsync(mediaPipeImage, timestampMs)
+    }
+
+    override fun setListener(listener: PoseLandmarkerHelper.Listener) {
+        this.listener.set(listener)
     }
 
     override fun close() {
